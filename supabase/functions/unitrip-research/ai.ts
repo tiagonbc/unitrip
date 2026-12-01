@@ -3,6 +3,8 @@
 import Anthropic from "npm:@anthropic-ai/sdk@^1.15.0";
 import type { AiContext, AiResult } from "./research.ts";
 import { normalizeAiResult, RESEARCH_RULES, RESEARCH_SCHEMA, researchRequestText } from "./ai-shared.ts";
+import { normalizeQuote, QUOTE_RULES, QUOTE_SCHEMA, type QuoteContext, quoteRequestText } from "./ai-quote.ts";
+import type { Quote } from "./research.ts";
 
 const SUBMIT_TOOL = {
   name: "submit_research",
@@ -77,3 +79,27 @@ export async function aiResearch(apiKey: string, model: string, ctx: AiContext):
   }
   return null;
 }
+
+/** Lê a resposta do hotel com Claude (sem busca): uma chamada, ferramenta obrigatória com formato fixo. */
+export async function aiQuote(apiKey: string, model: string, ctx: QuoteContext): Promise<{ quote: Partial<Quote>; model: string }> {
+  const client = new Anthropic({ apiKey, timeout: 45_000, maxRetries: 1 });
+  const msg = await client.messages.create({
+    model,
+    max_tokens: 1024,
+    system: QUOTE_RULES,
+    messages: [{ role: "user", content: quoteRequestText(ctx) }],
+    tools: [
+      {
+        name: "submit_quote",
+        description: "Envia a cotação organizada a partir da resposta do hotel.",
+        strict: true,
+        input_schema: QUOTE_SCHEMA,
+      },
+    ],
+    tool_choice: { type: "tool", name: "submit_quote" },
+  } as unknown as Anthropic.MessageCreateParamsNonStreaming);
+  const use = msg.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
+  if (!use) throw new Error("A IA não conseguiu ler a cotação agora. Preencha à mão.");
+  return { quote: normalizeQuote(use.input), model: msg.model };
+}
+

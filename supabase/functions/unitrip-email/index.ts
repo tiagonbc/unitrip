@@ -147,11 +147,11 @@ O botão abaixo abre a votação <strong>como organizador</strong> em qualquer c
     html = layout(
       `Vote no hotel: ${title}`,
       `${msg ? `${esc(msg).replace(/\n/g, "<br>")}<br><br>` : ""}<strong>${esc(organizer)}</strong> está organizando a viagem <strong>${esc(title)}</strong>${trip.destination ? ` para ${esc(oneLine(trip.destination, 80))}` : ""} e quer saber qual hotel você prefere.<br><br>
-É rápido: abra o link, veja as fotos e os detalhes de cada opção e vote. Não precisa criar conta, só informar <strong>nome, e-mail, quantos quartos e quantas pessoas</strong>.`,
+É rápido: abra o link, veja as fotos e os detalhes de cada opção e vote. Não precisa criar conta, só informar <strong>nome e e-mail</strong>. Depois do voto, diga quem vai em cada quarto (nome de cada hóspede e idade das crianças).`,
       { label: "Ver hotéis e votar", url: voteUrl },
       `Convite enviado por ${esc(organizer)} pelo UniTrip. Responda este e-mail para falar com quem organiza.`,
     );
-    text = `${msg ? msg + "\n\n" : ""}${organizer} está organizando a viagem "${title}" e quer saber qual hotel você prefere.\n\nVeja as opções e vote (só nome, e-mail, quartos e pessoas):\n${voteUrl}\n`;
+    text = `${msg ? msg + "\n\n" : ""}${organizer} está organizando a viagem "${title}" e quer saber qual hotel você prefere.\n\nVeja as opções e vote (só nome e e-mail; depois diga quem vai em cada quarto):\n${voteUrl}\n`;
   }
 
   try {

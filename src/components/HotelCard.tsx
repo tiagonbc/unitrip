@@ -4,6 +4,7 @@ import { go } from "../lib/router";
 import { computeScore, fmtDec, scoreLabel } from "../lib/score";
 import type { Hotel, Participant, TripBundle } from "../lib/types";
 import { Gallery } from "./Gallery";
+import { priceLabel } from "../lib/booking";
 import { AvatarStack, ScoreStar } from "./ui";
 
 /** Cartão editorial: foto 4:3, coração para votar e três linhas de texto direto no fundo. */
@@ -20,6 +21,7 @@ export function HotelCard({
   onVote: (h: Hotel) => void;
 }) {
   const d = hotel.data;
+  const price = priceLabel(hotel, bundle.trip);
   const score = computeScore(d);
   const voters = bundle.votes
     .filter((v) => v.hotel_id === hotel.id)
@@ -97,7 +99,14 @@ export function HotelCard({
           </p>
         )}
         <div className="hc-foot">
-          {d.priceRange ? <span className="hc-price">{d.priceRange}</span> : <span />}
+          {price.kind !== "none" ? (
+            <span className={`hc-price${price.kind === "estimate" ? " hc-price-est" : ""}`}>
+              {price.main}
+              {price.sub && <small>{price.sub}</small>}
+            </span>
+          ) : (
+            <span className="hc-price hc-price-none">Sem cotação</span>
+          )}
           <span className="hc-voters">
             {voters.length > 0 ? (
               <>

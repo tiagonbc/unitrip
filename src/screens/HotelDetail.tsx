@@ -36,7 +36,9 @@ import { useMemo, useState } from "react";
 import { Gallery, Lightbox } from "../components/Gallery";
 import { type MapMarker, MapView } from "../components/MapView";
 import { Avatar, Spinner, TopBar, useToast } from "../components/ui";
-import { JoinSheet, VoteSheet } from "../components/Voting";
+import { PriceBox } from "../components/Quote";
+import { GuestsSheet, JoinSheet, VoteSheet } from "../components/Voting";
+import { priceLabel } from "../lib/booking";
 import { api } from "../lib/api";
 import { airport, fmtDateRange, fmtDistance, fmtKm, hotelPhotos, nearestBeach, plural, safeHref, shareUrl } from "../lib/format";
 import { back, go } from "../lib/router";
@@ -84,6 +86,7 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
   const [lightbox, setLightbox] = useState<{ photos: Photo[]; start: number } | null>(null);
   const [voteOpen, setVoteOpen] = useState(false);
   const [joinOpen, setJoinOpen] = useState(false);
+  const [guestsOpen, setGuestsOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [showAllBrief, setShowAllBrief] = useState(false);
   const [showAllAmenities, setShowAllAmenities] = useState(false);
@@ -130,6 +133,7 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
   const beach = nearestBeach(hotel);
   const air = airport(hotel);
   const dates = fmtDateRange(trip.start_date, trip.end_date);
+  const price = priceLabel(hotel, trip);
   const amenities = showAllAmenities ? d.amenities : d.amenities.slice(0, AMENITIES_SHOWN);
 
   const overline = [d.category, d.stars ? plural(Math.round(d.stars), "estrela", "estrelas") : null].filter(Boolean).join(" · ");
@@ -249,10 +253,9 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
             </div>
           )}
 
-          {(d.meals || d.priceRange || d.meta.aiUsed) && (
+          {(d.meals || d.meta.aiUsed) && (
             <div className="chips wrap">
               {d.meals && <span className="chip">{d.meals}</span>}
-              {d.priceRange && <span className="chip">{d.priceRange}</span>}
               {d.meta.aiUsed && (
                 <span className="chip">
                   <Sparkles size={12} aria-hidden /> Pesquisado com IA
@@ -274,6 +277,8 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
             </div>
           )}
         </section>
+
+        <PriceBox hotel={hotel} bundle={bundle} token={state.token} onChanged={() => void state.changed()} />
 
         {d.organizerNote && (
           <section className="d-sec">
@@ -497,13 +502,13 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
       {open && (
         <div className="vote-bar">
           <div className="vote-bar-text">
-            <strong>{d.priceRange ?? plural(hotelVotes.length, "voto", "votos")}</strong>
+            <strong>{price.kind === "none" ? plural(hotelVotes.length, "voto", "votos") : price.main}</strong>
             <small>
               {mine
                 ? "Você votou neste"
                 : myVote
                   ? "Seu voto está em outro hotel"
-                  : d.priceRange
+                  : price.kind !== "none"
                     ? plural(hotelVotes.length, "voto", "votos") + (dates ? ` · ${dates}` : "")
                     : (dates ?? "Gostou? Vote!")}
             </small>
@@ -523,6 +528,20 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
           onClose={() => setVoteOpen(false)}
           onDone={() => {
             setVoteOpen(false);
+            void state.changed();
+            if (!me.guests) setGuestsOpen(true);
+          }}
+        />
+      )}
+      {state.token && me && (
+        <GuestsSheet
+          open={guestsOpen}
+          afterVote
+          onClose={() => setGuestsOpen(false)}
+          bundle={bundle}
+          token={state.token}
+          onDone={() => {
+            setGuestsOpen(false);
             void state.changed();
           }}
         />

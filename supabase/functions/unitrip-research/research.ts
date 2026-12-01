@@ -79,6 +79,45 @@ export type HotelData = {
   /** Preenchidos pelo organizador na revisão (não vêm da pesquisa). */
   meals?: string | null;
   organizerNote?: string | null;
+  /** Cotação para as datas da viagem (o organizador preenche; a IA pode ler a resposta do hotel). */
+  quote?: Quote | null;
+  /** Onde ver preço e vaga: o sistema de reservas do hotel ou o WhatsApp dele. */
+  booking?: Booking | null;
+};
+
+export type QuoteSource = "site" | "whatsapp" | "telefone" | "email" | "planilha" | "outro";
+
+export type Quote = {
+  /** Valor total da estadia para o grupo, em R$. */
+  total: number | null;
+  /** Valor por noite, em R$ (o total dividido pelas noites, se o hotel não disser). */
+  perNight: number | null;
+  /** O que está incluído (café da manhã, pensão completa...). */
+  includes: string | null;
+  /** Datas que o hotel cotou (YYYY-MM-DD). Se forem outras que as da viagem, o app avisa. */
+  checkIn: string | null;
+  checkOut: string | null;
+  /** O hotel confirmou vaga? null = não disse. */
+  available: boolean | null;
+  source: QuoteSource | null;
+  /** Dia da cotação (YYYY-MM-DD). */
+  quotedAt: string | null;
+  /** Condições: crianças, sinal, cancelamento, mínimo de noites... */
+  note: string | null;
+};
+
+export type BookingEngine = "omnibees" | "foco" | "site" | "whatsapp";
+
+export type Booking = {
+  engine: BookingEngine | null;
+  /** Página de reservas do hotel (sem datas). */
+  url: string | null;
+  /** Mesmo endereço com marcadores de data e hóspedes (veja src/lib/booking.ts). */
+  template: string | null;
+  /** WhatsApp do hotel, só dígitos com DDI (ex.: 5531999999999). */
+  whatsapp: string | null;
+  /** Limites do motor de reservas, mostrados junto do botão (ex.: "busca um chalé por vez"). */
+  note?: string | null;
 };
 
 /** O que a IA devolve (formato da ferramenta submit_research). */
@@ -1313,6 +1352,82 @@ function templateBriefing(d: HotelData): string {
 // Orquestração
 // ---------------------------------------------------------------------------
 
+// ---------- Onde ver preço e vaga (motor de reservas ou WhatsApp do hotel) ----------
+
+/** WhatsApp do hotel: links wa.me / api.whatsapp.com na página. Só dígitos com DDI. */
+export function findWhatsapp(html: string): string | null {
+  const m = html.match(/(?:wa\.me\/|api\.whatsapp\.com\/send\/?\?phone=|web\.whatsapp\.com\/send\/?\?phone=)\+?(\d[\d\s().-]{9,18}\d)/i);
+  if (!m) return null;
+  const d = m[1].replace(/\D/g, "");
+  if (d.length === 10 || d.length === 11) return `55${d}`;
+  return d.length >= 12 && d.length <= 13 ? d : null;
+}
+
+/**
+ * Detecta, só lendo a página pública do hotel, onde a família vê preço e vaga:
+ * o motor de reservas (com modelo de link com datas, quando o motor aceita) ou o WhatsApp.
+ */
+export function detectBooking(html: string, baseUrl: string): Booking | null {
+  const whatsapp = findWhatsapp(html);
+  const hrefs = [...html.matchAll(/(?:href|action)\s*=\s*["']([^"']+)["']/gi)]
+    .map((m) => {
+      try {
+        return new URL(decodeEntities(m[1]), baseUrl).href;
+      } catch {
+        return null;
+      }
+    })
+    .filter((u): u is string => !!u && /^https?:/i.test(u));
+  const engine = detectEngine(html, hrefs);
+  if (engine) return { ...engine, whatsapp };
+  // Página de reservas no próprio site (sem datas no link: o motor é desconhecido).
+  const own = hrefs.find((u) => {
+    try {
+      const a = new URL(u);
+      return a.host === new URL(baseUrl).host && /\/(?:reservas?|bookings?|booking|reserve)\/?(?:$|[?#])/i.test(a.pathname + a.search);
+    } catch {
+      return false;
+    }
+  });
+  if (own) return { engine: "site", url: own, template: null, whatsapp };
+  return whatsapp ? { engine: "whatsapp", url: null, template: null, whatsapp } : null;
+}
+
+/**
+ * Motores de reserva conhecidos, pelos formatos públicos de link (os mesmos que o formulário do site gera).
+ * Omnibees: id do hotel no campo q do formulário ou nos links. Foco (site montado por JavaScript):
+ * rota /search/entrada/saída/quartos do próprio site.
+ */
+function detectEngine(html: string, hrefs: string[]): Omit<Booking, "whatsapp"> | null {
+  if (/omnibees/i.test(html)) {
+    const id =
+      html.match(/name=["']q["'][^>]*value=["'](\d{2,7})["']/i)?.[1] ??
+      html.match(/value=["'](\d{2,7})["'][^>]*name=["']q["']/i)?.[1] ??
+      hrefs.map((u) => u.match(/omnibees\.com\/[^"']*[?&]q=(\d{2,7})/i)?.[1]).find(Boolean) ??
+      html.match(/omnibees\.com\/[^"'\s]*[?&](?:amp;)?q=(\d{2,7})/i)?.[1] ??
+      null;
+    if (id) {
+      return {
+        engine: "omnibees",
+        url: `https://book.omnibees.com/hotelresults?q=${id}&lang=pt-BR`,
+        template: `https://book.omnibees.com/hotelresults?q=${id}&lang=pt-BR&CheckIn={checkin_ddmmyyyy}&CheckOut={checkout_ddmmyyyy}&NRooms={rooms}&ad={adults_per_room}&ch={children_per_room}&ag={child_ages_per_room}`,
+      };
+    }
+  }
+  if (/focomultimidia\.com/i.test(html)) {
+    const origin = hrefs.map((u) => u.match(/^https?:\/\/[^/]+/)?.[0]).find((o) => o && !/focomultimidia|google|facebook|instagram/i.test(o));
+    if (origin) {
+      return {
+        engine: "foco",
+        url: `${origin}/`,
+        template: `${origin}/search/{checkin_iso}/{checkout_iso}/{foco_rooms}`,
+        note: "Link no formato do motor da Foco. Se abrir sem as datas, escolha-as na página.",
+      };
+    }
+  }
+  return null;
+}
+
 export async function researchHotel(input: ResearchInput): Promise<HotelData> {
   const log = input.log ?? (() => {});
   const url = assertPublicUrl(input.url).toString();
@@ -1344,6 +1459,7 @@ export async function researchHotel(input: ResearchInput): Promise<HotelData> {
     (/booking|tripadvisor|expedia|hoteis|hotels|decolar|airbnb|google|trivago|kayak/i.test(hostLabel(page.finalUrl)) ? null : siteWords) ??
     "Hotel sem nome";
 
+  const booking = page.html && !page.blocked ? detectBooking(page.html, page.finalUrl) : null;
   const d: HotelData = {
     version: 1,
     name,
@@ -1371,6 +1487,7 @@ export async function researchHotel(input: ResearchInput): Promise<HotelData> {
     restaurantsWithin1km: null,
     sources: [],
     meta: { aiUsed: false, model: null, researchedAt: new Date().toISOString(), warnings },
+    booking,
   };
 
   // Poucas fotos na página inicial do site do hotel? Busca nas páginas de galeria, acomodações e lazer.

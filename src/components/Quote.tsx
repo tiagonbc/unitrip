@@ -1,0 +1,358 @@
+// Preço e disponibilidade de um hotel: cotação registrada, link do sistema de reservas com as datas
+// e o grupo da viagem, e o pedido de cotação pelo WhatsApp do hotel.
+import { CalendarCheck, ExternalLink, MessageCircle, Pencil, Sparkles, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { api } from "../lib/api";
+import {
+  availabilityUrl,
+  cleanPhone,
+  dateBR,
+  fmtBRL,
+  groupLabel,
+  hotelWhatsappUrl,
+  priceLabel,
+  quoteRequestText,
+  quoteState,
+  tripRooms,
+} from "../lib/booking";
+import { fmtDateRange, nights, plural, safeHref } from "../lib/format";
+import type { Hotel, Quote, QuoteSource, TripBundle } from "../lib/types";
+import { Field, Sheet, Spinner, useToast } from "./ui";
+
+const SOURCES: { value: QuoteSource; label: string }[] = [
+  { value: "whatsapp", label: "WhatsApp do hotel" },
+  { value: "site", label: "Site de reservas do hotel" },
+  { value: "telefone", label: "Telefone" },
+  { value: "email", label: "E-mail" },
+  { value: "planilha", label: "Planilha da família" },
+  { value: "outro", label: "Outro" },
+];
+const SOURCE_LABEL = Object.fromEntries(SOURCES.map((s) => [s.value, s.label])) as Record<QuoteSource, string>;
+
+/** "R$ 4.500,00", "4500", "4.500" → 4500 */
+export function parseBRL(s: string): number | null {
+  let t = s.replace(/R\$|\s/gi, "");
+  if (!t) return null;
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+  const n = Number(t);
+  return Number.isFinite(n) && n > 0 && n < 10_000_000 ? Math.round(n * 100) / 100 : null;
+}
+const moneyText = (n: number | null | undefined) => (n != null ? String(n).replace(".", ",") : "");
+const today = () => new Date().toLocaleDateString("sv-SE");
+
+/** Seção "Preço e disponibilidade" do detalhe do hotel. */
+export function PriceBox({ hotel, bundle, token, onChanged }: { hotel: Hotel; bundle: TripBundle; token: string | null; onChanged: () => void }) {
+  const { trip } = bundle;
+  const isAdmin = !!bundle.me?.is_admin && !!token;
+  const [editing, setEditing] = useState(false);
+  const { rooms } = tripRooms(bundle.group);
+  const q = hotel.data.quote;
+  const st = quoteState(q, trip);
+  const price = priceLabel(hotel, trip);
+  const avail = availabilityUrl(hotel.data.booking, trip, rooms);
+  const wa = hotel.data.booking?.whatsapp
+    ? hotelWhatsappUrl(hotel.data.booking.whatsapp, quoteRequestText({ trip, hotelName: hotel.name, rooms, meals: hotel.data.meals }))
+    : null;
+  const dates = fmtDateRange(trip.start_date, trip.end_date);
+  const group = groupLabel(rooms);
+
+  return (
+    <section className="d-sec">
+      <h2 className="section-title">Preço e disponibilidade</h2>
+      <div className={`quote-box quote-${price.kind}`}>
+        <div className="quote-main">
+          <strong>{price.main}</strong>
+          {price.sub && <span>{price.sub}</span>}
+        </div>
+        {q && st !== "none" && (
+          <ul className="quote-facts">
+            {q.total != null && q.perNight != null && <li>{fmtBRL(q.perNight)} por noite</li>}
+            {q.available === true && <li className="quote-ok">O hotel confirmou vaga</li>}
+            {q.available === false && <li className="quote-bad">O hotel disse que não tem vaga</li>}
+            {q.note && <li>{q.note}</li>}
+            <li className="muted small">
+              {[q.source ? SOURCE_LABEL[q.source] : null, q.quotedAt ? `cotado em ${dateBR(q.quotedAt)}` : null].filter(Boolean).join(" · ")}
+            </li>
+          </ul>
+        )}
+        {st === "other-dates" && <p className="quote-warn">As datas da viagem mudaram depois desta cotação. Peça de novo.</p>}
+        {price.kind === "estimate" && <p className="muted small">Valor de referência, sem as datas da viagem. Confirme com o hotel.</p>}
+      </div>
+
+      <div className="quote-actions">
+        {avail && (
+          <a className="btn btn-primary btn-block" href={avail.url} target="_blank" rel="noopener noreferrer">
+            <CalendarCheck size={16} aria-hidden /> Ver disponibilidade no site do hotel <ExternalLink size={14} aria-hidden />
+          </a>
+        )}
+        {avail && (
+          <p className="field-hint">
+            {avail.dated
+              ? `Abre o sistema de reservas do hotel já com ${dates}${group ? ` e ${group}` : ""}.`
+              : dates
+                ? "Abre a página de reservas do hotel; escolha as datas lá."
+                : "Abre a página de reservas do hotel. A viagem ainda não tem datas."}
+            {hotel.data.booking?.note ? ` ${hotel.data.booking.note}` : ""}
+          </p>
+        )}
+        {isAdmin && wa && (
+          <a className="btn btn-outline btn-block" href={wa} target="_blank" rel="noopener noreferrer">
+            <MessageCircle size={16} aria-hidden /> Pedir cotação no WhatsApp do hotel
+          </a>
+        )}
+        {isAdmin && (
+          <button className="btn btn-ghost btn-block" onClick={() => setEditing(true)}>
+            <Pencil size={16} aria-hidden /> {st === "none" ? "Registrar cotação" : "Atualizar cotação"}
+          </button>
+        )}
+        {!avail && !isAdmin && <p className="muted small">Quem organiza vai pedir o preço ao hotel para as datas da viagem.</p>}
+      </div>
+
+      {isAdmin && token && (
+        <QuoteSheet
+          open={editing}
+          onClose={() => setEditing(false)}
+          hotel={hotel}
+          bundle={bundle}
+          token={token}
+          onDone={() => {
+            setEditing(false);
+            onChanged();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+type Draft = {
+  total: string;
+  perNight: string;
+  includes: string;
+  checkIn: string;
+  checkOut: string;
+  available: "" | "yes" | "no";
+  source: QuoteSource | "";
+  quotedAt: string;
+  note: string;
+  whatsapp: string;
+  bookingUrl: string;
+};
+
+function toDraft(hotel: Hotel, bundle: TripBundle): Draft {
+  const q = hotel.data.quote;
+  const b = hotel.data.booking;
+  return {
+    total: moneyText(q?.total),
+    perNight: moneyText(q?.perNight),
+    includes: q?.includes ?? hotel.data.meals ?? "",
+    checkIn: q?.checkIn ?? bundle.trip.start_date ?? "",
+    checkOut: q?.checkOut ?? bundle.trip.end_date ?? "",
+    available: q?.available === true ? "yes" : q?.available === false ? "no" : "",
+    source: q?.source ?? (b?.whatsapp ? "whatsapp" : ""),
+    quotedAt: q?.quotedAt ?? today(),
+    note: q?.note ?? "",
+    whatsapp: b?.whatsapp ?? "",
+    bookingUrl: b?.url ?? "",
+  };
+}
+
+/** Registrar a cotação do hotel (à mão ou colando a resposta do hotel para a IA ler). */
+function QuoteSheet({
+  open,
+  onClose,
+  hotel,
+  bundle,
+  token,
+  onDone,
+}: {
+  open: boolean;
+  onClose: () => void;
+  hotel: Hotel;
+  bundle: TripBundle;
+  token: string;
+  onDone: () => void;
+}) {
+  const toast = useToast();
+  const [d, setD] = useState<Draft>(() => toDraft(hotel, bundle));
+  const [reply, setReply] = useState("");
+  const [busy, setBusy] = useState<"save" | "ai" | "del" | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setD(toDraft(hotel, bundle));
+      setReply("");
+    }
+    // Só ao abrir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }));
+  const n = nights(d.checkIn || null, d.checkOut || null);
+  const total = parseBRL(d.total);
+  const perNightAuto = total != null && n && !d.perNight ? Math.round(total / n) : null;
+
+  const readWithAi = async () => {
+    if (reply.trim().length < 10) return toast("Cole a resposta do hotel primeiro", "error");
+    setBusy("ai");
+    try {
+      const r = await api.readQuote({ slug: bundle.trip.slug, token, text: reply.trim(), checkIn: bundle.trip.start_date, checkOut: bundle.trip.end_date });
+      setD((x) => ({
+        ...x,
+        total: r.total != null ? moneyText(r.total) : x.total,
+        perNight: r.perNight != null ? moneyText(r.perNight) : x.perNight,
+        includes: r.includes ?? x.includes,
+        checkIn: r.checkIn ?? x.checkIn,
+        checkOut: r.checkOut ?? x.checkOut,
+        available: r.available === true ? "yes" : r.available === false ? "no" : x.available,
+        note: r.note ?? x.note,
+      }));
+      toast("A IA preencheu a cotação. Confira antes de salvar.", "info");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const perNight = parseBRL(d.perNight) ?? perNightAuto;
+    if (d.total && total == null) return toast("Valor total inválido", "error");
+    if (d.perNight && parseBRL(d.perNight) == null) return toast("Valor por noite inválido", "error");
+    if (total == null && perNight == null) return toast("Informe o valor total ou o valor por noite", "error");
+    if ((d.checkIn || d.checkOut) && !n) return toast("A saída precisa ser depois da entrada", "error");
+    const phone = d.whatsapp.trim() ? cleanPhone(d.whatsapp) : null;
+    if (d.whatsapp.trim() && !phone) return toast("WhatsApp inválido: use DDD e número", "error");
+    const url = d.bookingUrl.trim() ? safeHref(d.bookingUrl.trim()) ?? null : null;
+    if (d.bookingUrl.trim() && !url) return toast("O link de reservas precisa começar com https://", "error");
+
+    const quote: Quote = {
+      total,
+      perNight,
+      includes: d.includes.trim() || null,
+      checkIn: d.checkIn || null,
+      checkOut: d.checkOut || null,
+      available: d.available === "yes" ? true : d.available === "no" ? false : null,
+      source: d.source || null,
+      quotedAt: d.quotedAt || today(),
+      note: d.note.trim().slice(0, 400) || null,
+    };
+    const prev = hotel.data.booking;
+    const keepTemplate = prev?.template && prev.url === url;
+    const booking = {
+      engine: prev?.engine ?? (url ? "site" : phone ? "whatsapp" : null),
+      url,
+      template: keepTemplate ? prev!.template : null,
+      whatsapp: phone,
+      note: keepTemplate ? (prev?.note ?? null) : null,
+    };
+    setBusy("save");
+    try {
+      await api.updateHotel(token, hotel.id, hotel.name, { ...hotel.data, quote, booking });
+      toast("Cotação salva");
+      onDone();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const removeQuote = async () => {
+    if (!window.confirm("Apagar a cotação deste hotel?")) return;
+    setBusy("del");
+    try {
+      await api.updateHotel(token, hotel.id, hotel.name, { ...hotel.data, quote: null });
+      toast("Cotação apagada");
+      onDone();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Sheet open={open} onClose={onClose} title={`Cotação: ${hotel.name}`}>
+      <form className="form compact" onSubmit={save}>
+        <Field label="Resposta do hotel (opcional)" hint="Cole aqui a mensagem do hotel e a IA preenche os campos. Confira antes de salvar.">
+          <textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={4} maxLength={6000} placeholder="Ex.: Para 12 a 15/01, 2 quartos, pensão completa: R$ 4.380,00..." />
+        </Field>
+        <button type="button" className="btn btn-outline btn-block" onClick={readWithAi} disabled={busy !== null || reply.trim().length < 10}>
+          {busy === "ai" ? <Spinner /> : <Sparkles size={16} aria-hidden />} Ler a resposta com IA
+        </button>
+
+        <div className="grid-2">
+          <Field label="Valor total (R$)">
+            <input inputMode="decimal" value={d.total} onChange={(e) => set({ total: e.target.value })} placeholder="4.380" />
+          </Field>
+          <Field label="Por noite (R$)" hint={perNightAuto ? `≈ ${fmtBRL(perNightAuto)}` : undefined}>
+            <input inputMode="decimal" value={d.perNight} onChange={(e) => set({ perNight: e.target.value })} placeholder={perNightAuto ? String(perNightAuto) : "1.460"} />
+          </Field>
+        </div>
+        <Field label="O que inclui">
+          <input value={d.includes} onChange={(e) => set({ includes: e.target.value })} list="unitrip-quote-meals" maxLength={80} placeholder="Pensão completa" />
+          <datalist id="unitrip-quote-meals">
+            <option value="Café da manhã" />
+            <option value="Meia pensão" />
+            <option value="Pensão completa" />
+            <option value="All inclusive" />
+          </datalist>
+        </Field>
+        <div className="grid-2">
+          <Field label="Entrada cotada">
+            <input type="date" value={d.checkIn} onChange={(e) => set({ checkIn: e.target.value })} />
+          </Field>
+          <Field label="Saída cotada">
+            <input type="date" value={d.checkOut} onChange={(e) => set({ checkOut: e.target.value })} />
+          </Field>
+        </div>
+        {n && <p className="field-hint">{plural(n, "noite", "noites")}</p>}
+        <div className="grid-2">
+          <Field label="Tem vaga?">
+            <select value={d.available} onChange={(e) => set({ available: e.target.value as Draft["available"] })}>
+              <option value="">Não disse</option>
+              <option value="yes">Sim</option>
+              <option value="no">Não</option>
+            </select>
+          </Field>
+          <Field label="Dia da cotação">
+            <input type="date" value={d.quotedAt} onChange={(e) => set({ quotedAt: e.target.value })} />
+          </Field>
+        </div>
+        <Field label="Onde cotou">
+          <select value={d.source} onChange={(e) => set({ source: e.target.value as Draft["source"] })}>
+            <option value="">Escolha…</option>
+            {SOURCES.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Condições">
+          <textarea value={d.note} onChange={(e) => set({ note: e.target.value })} rows={3} maxLength={400} placeholder="Crianças até 5 anos não pagam; sinal de 30%; cancelamento grátis até 15 dias antes" />
+        </Field>
+
+        <h3 className="form-sub">Contato do hotel</h3>
+        <Field label="WhatsApp do hotel" hint="Para o botão de pedir cotação.">
+          <input inputMode="tel" value={d.whatsapp} onChange={(e) => set({ whatsapp: e.target.value })} placeholder="(31) 99999-9999" />
+        </Field>
+        <Field label="Página de reservas" hint="Endereço do motor de reservas do hotel, se tiver.">
+          <input inputMode="url" value={d.bookingUrl} onChange={(e) => set({ bookingUrl: e.target.value })} placeholder="https://" />
+        </Field>
+
+        <button className="btn btn-primary btn-lg btn-block" disabled={busy !== null}>
+          {busy === "save" && <Spinner />} Salvar cotação
+        </button>
+        {hotel.data.quote && (
+          <button type="button" className="btn btn-danger-ghost btn-block" onClick={removeQuote} disabled={busy !== null}>
+            {busy === "del" ? <Spinner /> : <Trash2 size={16} aria-hidden />} Apagar cotação
+          </button>
+        )}
+      </form>
+    </Sheet>
+  );
+}

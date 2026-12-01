@@ -1,5 +1,5 @@
 import { createClient, type RealtimeChannel } from "@supabase/supabase-js";
-import type { HotelData, Poi, TripBundle } from "./types";
+import type { HotelData, Poi, Quote, Room, TripBundle } from "./types";
 
 const URL = import.meta.env.VITE_SUPABASE_URL as string;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
@@ -53,7 +53,10 @@ export type TripInput = {
 export const api = {
   getTrip: async (slug: string, token: string | null) => {
     const b = await rpc<TripBundle | null>("unitrip_get_trip", { p_slug: slug, p_token: token });
-    if (b) b.invites = b.invites ?? [];
+    if (b) {
+      b.invites = b.invites ?? [];
+      b.group = b.group ?? { rooms: [], counted_rooms: 0, counted_people: 0, unknown: 0 };
+    }
     return b;
   },
 
@@ -94,6 +97,10 @@ export const api = {
       p_rooms: party.rooms,
       p_people: party.people,
     }),
+
+  /** Lista de hóspedes por quarto; o banco recalcula quartos e pessoas. */
+  setGuests: (token: string, rooms: Room[]) =>
+    rpc<{ ok: true; rooms: number; people: number }>("unitrip_set_guests", { p_token: token, p_rooms: rooms }),
 
   updateMe: (token: string, name: string, party: Party) =>
     rpc("unitrip_update_me", { p_token: token, p_name: name, p_rooms: party.rooms, p_people: party.people }),
@@ -147,6 +154,23 @@ export const api = {
 
   removeParticipant: (token: string, participantId: string) =>
     rpc("unitrip_remove_participant", { p_token: token, p_participant_id: participantId }),
+
+  /** A IA lê a resposta do hotel (texto colado pelo organizador) e devolve a cotação para conferir. */
+  async readQuote(body: { slug: string; token: string; text: string; checkIn: string | null; checkOut: string | null }): Promise<Partial<Quote>> {
+    let res: Response;
+    try {
+      res = await fetch(`${URL}/functions/v1/unitrip-research`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: KEY, Authorization: `Bearer ${KEY}` },
+        body: JSON.stringify({ ...body, mode: "quote" }),
+      });
+    } catch (e) {
+      throw new Error(friendly(e instanceof Error ? e.message : String(e)));
+    }
+    const json = (await res.json().catch(() => ({}))) as { quote?: Partial<Quote>; error?: string };
+    if (!res.ok || !json.quote) throw new Error(json.error ?? `Não deu para ler a cotação (erro ${res.status}).`);
+    return json.quote;
+  },
 
   /** Pesquisa o hotel no servidor (página + IA + localização). */
   async research(body: {

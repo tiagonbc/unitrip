@@ -9,7 +9,7 @@ export const GEMINI_DEFAULT_MODEL = "gemini-3.8-flash";
  * Reservas quando o modelo principal está sobrecarregado (503), travado ou sem cota (429), comum no plano grátis.
  * Ordem pelo que se viu em 2026-12-01 no plano grátis: 3.5-flash-lite responde em ~10 s; 3.6-flash travava.
  */
-const GEMINI_FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash-lite"];
+export const GEMINI_FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash-lite"];
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 let searchDeniedUntil = 0;
 /** Modelos que falharam por sobrecarga/cota nesta instância: vão para o fim da fila por 5 minutos. */

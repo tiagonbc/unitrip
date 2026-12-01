@@ -20,6 +20,7 @@
     "src",
     "supabase/functions/unitrip-research/research.ts",
     "supabase/functions/unitrip-research/ai-shared.ts",
-    "supabase/functions/unitrip-research/ai-gemini.ts"
+    "supabase/functions/unitrip-research/ai-gemini.ts",
+    "supabase/functions/unitrip-research/ai-quote.ts"
   ]
 }

@@ -488,7 +488,9 @@ p {
   color: var(--ink-3);
 }
 input,
-textarea {
+textarea,
+.field select,
+.guest-kid select {
   width: 100%;
   border: 1px solid var(--line);
   background: var(--surface);
@@ -1192,6 +1194,23 @@ input[type="date"]::-webkit-date-and-time-value {
   overflow: hidden;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
+}
+.hc-price small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hc-price-est {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.hc-price-none {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-3);
 }
 .hc-voters {
   display: inline-flex;
@@ -3069,3 +3088,206 @@ input[type="date"]::-webkit-date-and-time-value {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- Lista de hóspedes por quarto ---------- */
+
+.rooms-editor {
+  display: grid;
+  gap: 12px;
+}
+.room-card {
+  margin: 0;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  padding: 4px 14px 12px;
+  display: grid;
+  gap: 10px;
+}
+.room-head {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+  font-size: 14px;
+}
+.room-head .muted {
+  margin-right: auto;
+}
+.room-head .icon-btn {
+  margin-left: auto;
+}
+.guest-row {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.guest-line {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.guest-line input {
+  flex: 1;
+  min-width: 0;
+}
+.guest-kid {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.guest-kid label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.guest-kid input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+}
+.guest-kid select {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  font-size: 15px;
+}
+.field select {
+  appearance: none;
+  padding-right: 36px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%), linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
+  background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+.room-card > .btn {
+  justify-self: start;
+}
+
+/* ---------- Preço e disponibilidade ---------- */
+
+.quote-box {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  padding: 14px 16px;
+  display: grid;
+  gap: 8px;
+}
+.quote-none {
+  background: var(--surface-2);
+}
+.quote-main {
+  display: grid;
+  gap: 2px;
+}
+.quote-main strong {
+  font-family: var(--display);
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.quote-none .quote-main strong {
+  font-family: var(--font);
+  font-size: 16px;
+  font-weight: 600;
+}
+.quote-main span {
+  color: var(--ink-3);
+  font-size: 14px;
+}
+.quote-facts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.quote-ok {
+  color: var(--ok);
+  font-weight: 600;
+}
+.quote-bad,
+.quote-warn {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.quote-warn {
+  margin: 0;
+  font-size: 14px;
+}
+.quote-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.quote-actions .btn {
+  white-space: normal;
+}
+
+/* ---------- Painel: hóspedes e cotações ---------- */
+
+.org-group {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.org-sub svg {
+  vertical-align: -2px;
+}
+.org-guests,
+.org-quotes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.org-guests li {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.org-quote-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.org-quote-row > span {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.org-quote-row strong {
+  font-size: 14px;
+}
+.org-quote-row svg {
+  flex-shrink: 0;
+  color: var(--ink-3);
+}
+

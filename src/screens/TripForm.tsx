@@ -3,6 +3,7 @@ import { useState } from "react";
 import { PlaceSearch } from "../components/PlaceSearch";
 import { Field } from "../components/ui";
 import type { TripInput } from "../lib/api";
+import { nights, plural } from "../lib/format";
 import type { Place } from "../lib/places";
 import type { Poi } from "../lib/types";
 
@@ -53,24 +54,30 @@ export function TripFields({ value, onChange }: { value: TripInput; onChange: (v
       </Field>
 
       <div className="grid-2">
-        <Field label="Ida">
+        <Field label="Entrada (check-in)">
           <div className="input-icon">
             <CalendarDays size={17} />
-            <input type="date" value={value.start ?? ""} onChange={(e) => onChange({ ...value, start: e.target.value || null })} />
+            <input type="date" required value={value.start ?? ""} onChange={(e) => onChange({ ...value, start: e.target.value || null })} />
           </div>
         </Field>
-        <Field label="Volta">
+        <Field label="Saída (check-out)">
           <div className="input-icon">
             <CalendarDays size={17} />
             <input
               type="date"
+              required
               value={value.end ?? ""}
-              min={value.start ?? undefined}
+              min={value.start ? nextDay(value.start) : undefined}
               onChange={(e) => onChange({ ...value, end: e.target.value || null })}
             />
           </div>
         </Field>
       </div>
+      <p className="field-hint">
+        {nights(value.start, value.end)
+          ? `${plural(nights(value.start, value.end)!, "noite", "noites")}. Os hotéis cotam preço e vaga para estas datas.`
+          : "As datas são obrigatórias: é com elas que se vê preço e vaga nos hotéis."}
+      </p>
 
       <Field
         label="Lugares importantes da viagem"
@@ -122,3 +129,18 @@ export const emptyTrip: TripInput = {
   notes: null,
   pois: [],
 };
+
+function nextDay(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + 1));
+  return t.toISOString().slice(0, 10);
+}
+
+/** Datas obrigatórias, saída depois da entrada e no máximo 60 noites (mesma regra do banco). */
+export function datesError(t: Pick<TripInput, "start" | "end">): string | null {
+  if (!t.start || !t.end) return "Informe as datas de entrada e saída: os hotéis cotam preço e vaga por data.";
+  const n = nights(t.start, t.end);
+  if (!n) return "A saída precisa ser depois da entrada.";
+  if (n > 60) return "A viagem pode ter no máximo 60 noites.";
+  return null;
+}

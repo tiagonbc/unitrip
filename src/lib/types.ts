@@ -1,6 +1,22 @@
 import type { HotelData, Poi } from "../../supabase/functions/unitrip-research/research.ts";
 
-export type { CategoryKey, HotelData, Nearby, NearbyKind, Photo, Poi } from "../../supabase/functions/unitrip-research/research.ts";
+export type {
+  Booking,
+  BookingEngine,
+  CategoryKey,
+  HotelData,
+  Nearby,
+  NearbyKind,
+  Photo,
+  Poi,
+  Quote,
+  QuoteSource,
+} from "../../supabase/functions/unitrip-research/research.ts";
+
+/** Um hóspede: age null = adulto; 0 a 17 = criança. */
+export type Guest = { name: string; age: number | null };
+/** Um quarto e quem dorme nele. */
+export type Room = { guests: Guest[] };
 
 export type Trip = {
   id: string;
@@ -35,6 +51,10 @@ export type Participant = {
   email: string | null;
   rooms: number | null;
   people: number | null;
+  /** Já mandou a lista de hóspedes (todo mundo vê). */
+  has_guests: boolean;
+  /** Nomes por quarto: só para o organizador e para a própria pessoa. */
+  guests: Room[] | null;
 };
 
 /** Convidado por e-mail (só o organizador recebe esta lista). */
@@ -54,10 +74,30 @@ export type Vote = {
   updated_at: string;
 };
 
-export type Me = { id: string; name: string; email: string; is_admin: boolean; rooms: number | null; people: number | null };
+export type Me = {
+  id: string;
+  name: string;
+  email: string;
+  is_admin: boolean;
+  rooms: number | null;
+  people: number | null;
+  guests: Room[] | null;
+};
+
+/** Resumo do grupo da viagem, sem nomes (todo mundo recebe). */
+export type TripGroup = {
+  /** Quartos das listas de hóspedes: adultos e idades das crianças. */
+  rooms: { adults: number; ages: number[] }[];
+  /** Quartos e pessoas de quem só deu números (sem lista). */
+  counted_rooms: number;
+  counted_people: number;
+  /** Participantes que ainda não disseram nada. */
+  unknown: number;
+};
 
 export type TripBundle = {
   trip: Trip;
+  group: TripGroup;
   hotels: Hotel[];
   participants: Participant[];
   votes: Vote[];

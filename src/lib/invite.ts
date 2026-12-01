@@ -15,7 +15,7 @@ export function defaultInviteMessage(bundle: TripBundle): string {
   return [
     `Oi! Estamos escolhendo o hotel da viagem *${trip.title}*${where}. 🏨`,
     "Veja as opções com fotos, mapa e preços e vote na sua preferida.",
-    "É rápido e não precisa criar conta: só nome, e-mail, quantos quartos e quantas pessoas.",
+    "É rápido e não precisa criar conta: só nome e e-mail. Depois do voto, diga quem vai em cada quarto.",
   ].join("\n");
 }
 

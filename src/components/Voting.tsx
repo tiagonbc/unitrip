@@ -1,65 +1,111 @@
-import { BedDouble, Check, Copy, Heart, Mail, MessageCircle, Minus, Plus, Share2, Users } from "lucide-react";
+import { BedDouble, Check, Copy, Heart, Mail, MessageCircle, Plus, Share2, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, EmailNotConfigured, isOrganizerEmail, type Party } from "../lib/api";
-import { coverOf, shareUrl } from "../lib/format";
+import { api, EmailNotConfigured, isOrganizerEmail } from "../lib/api";
+import { coverOf, plural, shareUrl } from "../lib/format";
 import { defaultInviteMessage, mailtoUrl, parseEmails, plainText, whatsappUrl } from "../lib/invite";
 import { lastIdentity, saveIdentity } from "../lib/store";
-import type { Hotel, TripBundle } from "../lib/types";
+import type { Hotel, Room, TripBundle } from "../lib/types";
 import { Field, SafeImg, Sheet, Spinner, useToast } from "./ui";
 
-/** Campo numérico com botões − e +, bom de usar no celular. */
-function Stepper({
-  label,
-  icon,
-  value,
-  onChange,
-  min = 1,
-  max,
-}: {
-  label: string;
-  icon: React.ReactNode;
-  value: number | null;
-  onChange: (v: number | null) => void;
-  min?: number;
-  max: number;
-}) {
-  const v = value ?? 0;
-  return (
-    <div className="field">
-      <span className="field-label">
-        {icon} {label}
-      </span>
-      <div className="stepper">
-        <button type="button" className="icon-btn" aria-label={`Menos ${label.toLowerCase()}`} disabled={v <= min} onClick={() => onChange(Math.max(min, v - 1))}>
-          <Minus size={18} />
-        </button>
-        <input
-          type="number"
-          inputMode="numeric"
-          min={min}
-          max={max}
-          value={value ?? ""}
-          placeholder="–"
-          aria-label={label}
-          onChange={(e) => {
-            const n = parseInt(e.target.value, 10);
-            onChange(Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : null);
-          }}
-        />
-        <button type="button" className="icon-btn" aria-label={`Mais ${label.toLowerCase()}`} disabled={v >= max} onClick={() => onChange(Math.min(max, Math.max(min, v + 1)))}>
-          <Plus size={18} />
-        </button>
-      </div>
-    </div>
-  );
+type DraftGuest = { name: string; child: boolean; age: string };
+type DraftRoom = { guests: DraftGuest[] };
+
+/** Lista salva -> rascunho editável (na primeira vez, um quarto com a própria pessoa). */
+function toDraft(rooms: Room[] | null | undefined, firstName: string): DraftRoom[] {
+  if (rooms?.length) {
+    return rooms.map((r) => ({ guests: r.guests.map((g) => ({ name: g.name, child: g.age != null, age: g.age != null ? String(g.age) : "" })) }));
+  }
+  return [{ guests: [{ name: firstName, child: false, age: "" }] }];
 }
 
-/** Quartos e pessoas do grupo de quem vota. */
-export function PartyFields({ value, onChange }: { value: Party; onChange: (p: Party) => void }) {
+function fromDraft(d: DraftRoom[]): { rooms: Room[]; error: string | null } {
+  const rooms: Room[] = [];
+  for (const [i, r] of d.entries()) {
+    const guests = [];
+    for (const g of r.guests) {
+      const name = g.name.trim().replace(/\s+/g, " ");
+      if (!name) return { rooms, error: `Escreva o nome de cada hóspede do quarto ${i + 1}.` };
+      if (g.child && g.age === "") return { rooms, error: `Diga a idade de ${name}: os hotéis cobram criança por idade.` };
+      guests.push({ name, age: g.child ? Number(g.age) : null });
+    }
+    if (guests.length) rooms.push({ guests });
+  }
+  if (!rooms.length) return { rooms, error: "Coloque pelo menos um quarto com um hóspede." };
+  return { rooms, error: null };
+}
+
+const AGE_OPTIONS = Array.from({ length: 18 }, (_, a) => ({ value: String(a), label: a === 0 ? "menos de 1 ano" : a === 1 ? "1 ano" : `${a} anos` }));
+
+/** Quem dorme em cada quarto: nome de cada hóspede e, se for criança, a idade. */
+function GuestsEditor({ value, onChange }: { value: DraftRoom[]; onChange: (v: DraftRoom[]) => void }) {
+  const setRoom = (ri: number, room: DraftRoom) => onChange(value.map((r, i) => (i === ri ? room : r)));
+  const setGuest = (ri: number, gi: number, patch: Partial<DraftGuest>) =>
+    setRoom(ri, { guests: value[ri].guests.map((g, i) => (i === gi ? { ...g, ...patch } : g)) });
   return (
-    <div className="grid-2">
-      <Stepper label="Quartos" icon={<BedDouble size={14} />} value={value.rooms} max={20} onChange={(rooms) => onChange({ ...value, rooms })} />
-      <Stepper label="Pessoas" icon={<Users size={14} />} value={value.people} max={60} onChange={(people) => onChange({ ...value, people })} />
+    <div className="rooms-editor">
+      {value.map((room, ri) => (
+        <fieldset key={ri} className="room-card">
+          <legend className="room-head">
+            <BedDouble size={16} aria-hidden /> <strong>Quarto {ri + 1}</strong>
+            <span className="muted small">{plural(room.guests.length, "hóspede", "hóspedes")}</span>
+            {value.length > 1 && (
+              <button type="button" className="icon-btn" aria-label={`Tirar o quarto ${ri + 1}`} onClick={() => onChange(value.filter((_, i) => i !== ri))}>
+                <Trash2 size={16} />
+              </button>
+            )}
+          </legend>
+          {room.guests.map((g, gi) => (
+            <div key={gi} className="guest-row">
+              <div className="guest-line">
+                <input
+                  value={g.name}
+                  onChange={(e) => setGuest(ri, gi, { name: e.target.value })}
+                  placeholder={ri === 0 && gi === 0 ? "Seu nome" : "Nome do hóspede"}
+                  aria-label={`Nome do hóspede ${gi + 1} do quarto ${ri + 1}`}
+                  maxLength={80}
+                  autoComplete="off"
+                />
+                {room.guests.length > 1 && (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label={`Tirar ${g.name || "hóspede"} do quarto ${ri + 1}`}
+                    onClick={() => setRoom(ri, { guests: room.guests.filter((_, i) => i !== gi) })}
+                  >
+                    <X size={16} />
+                  </button>
+                )}
+              </div>
+              <div className="guest-kid">
+                <label>
+                  <input type="checkbox" checked={g.child} onChange={(e) => setGuest(ri, gi, { child: e.target.checked, age: e.target.checked ? g.age : "" })} />
+                  Criança
+                </label>
+                {g.child && (
+                  <select value={g.age} onChange={(e) => setGuest(ri, gi, { age: e.target.value })} aria-label={`Idade de ${g.name || "criança"}`}>
+                    <option value="">Idade…</option>
+                    {AGE_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            </div>
+          ))}
+          {room.guests.length < 12 && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRoom(ri, { guests: [...room.guests, { name: "", child: false, age: "" }] })}>
+              <Plus size={16} aria-hidden /> Hóspede neste quarto
+            </button>
+          )}
+        </fieldset>
+      ))}
+      {value.length < 20 && (
+        <button type="button" className="btn btn-outline btn-block" onClick={() => onChange([...value, { guests: [{ name: "", child: false, age: "" }] }])}>
+          <Plus size={16} aria-hidden /> Outro quarto
+        </button>
+      )}
     </div>
   );
 }
@@ -81,7 +127,6 @@ export function JoinSheet({
   const saved = lastIdentity();
   const [name, setName] = useState(saved.name);
   const [email, setEmail] = useState(saved.email);
-  const [party, setParty] = useState<Party>({ rooms: saved.rooms ?? 1, people: saved.people });
   const [busy, setBusy] = useState(false);
   // E-mail do organizador digitado no link comum: o app não entrega o acesso, oferece mandar o link por e-mail.
   const [adminEmail, setAdminEmail] = useState<string | null>(null);
@@ -89,11 +134,10 @@ export function JoinSheet({
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!party.rooms || !party.people) return toast("Diga quantos quartos e quantas pessoas", "error");
     setBusy(true);
     try {
-      const r = await api.join(slug, name.trim(), email.trim(), party);
-      saveIdentity(name.trim(), email.trim(), party);
+      const r = await api.join(slug, name.trim(), email.trim(), { rooms: null, people: null });
+      saveIdentity(name.trim(), email.trim());
       onJoined(r.token);
       toast(`Bem-vindo(a), ${name.trim().split(" ")[0]}!`);
     } catch (err) {
@@ -125,7 +169,7 @@ export function JoinSheet({
     <Sheet open={open} onClose={onClose} title="Entrar na votação">
       <form className="form compact" onSubmit={submit}>
         <p className="muted">
-          Para votar em <strong>{tripTitle}</strong> não precisa criar conta. Já entrou antes? Use o mesmo e-mail para recuperar seu voto.
+          Para votar em <strong>{tripTitle}</strong> não precisa criar conta: só nome e e-mail. Já entrou antes? Use o mesmo e-mail para recuperar seu voto.
         </p>
         <Field label="Seu nome">
           <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} placeholder="Ex.: Tia Ana" autoComplete="name" />
@@ -164,8 +208,7 @@ export function JoinSheet({
             )}
           </div>
         )}
-        <PartyFields value={party} onChange={setParty} />
-        <p className="field-hint">Quantos quartos seu grupo precisa e quantas pessoas vão com você (contando você).</p>
+        <p className="field-hint">Depois do voto, você diz quem vai em cada quarto.</p>
         <button className="btn btn-primary btn-lg btn-block" disabled={busy}>
           {busy && <Spinner />} Entrar e votar
         </button>
@@ -174,41 +217,48 @@ export function JoinSheet({
   );
 }
 
-/** Editar os próprios dados (nome, quartos, pessoas). */
-export function PartySheet({
+/** Quem vai com você: nome e lista de hóspedes por quarto. Abre logo depois do voto. */
+export function GuestsSheet({
   open,
   onClose,
   bundle,
   token,
   onDone,
+  afterVote = false,
 }: {
   open: boolean;
   onClose: () => void;
   bundle: TripBundle;
   token: string;
   onDone: () => void;
+  afterVote?: boolean;
 }) {
   const toast = useToast();
   const me = bundle.me;
   const [name, setName] = useState(me?.name ?? "");
-  const [party, setParty] = useState<Party>({ rooms: me?.rooms ?? null, people: me?.people ?? null });
+  const [draft, setDraft] = useState<DraftRoom[]>(() => toDraft(me?.guests, me?.name ?? ""));
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (open && me) {
       setName(me.name);
-      setParty({ rooms: me.rooms, people: me.people });
+      setDraft(toDraft(me.guests, me.name));
     }
-  }, [open, me]);
+    // Só ao abrir: não apaga o que a pessoa digita quando a votação atualiza.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   if (!me) return null;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const { rooms, error } = fromDraft(draft);
+    if (error) return toast(error, "error");
     setBusy(true);
     try {
-      await api.updateMe(token, name.trim(), party);
-      saveIdentity(name.trim(), me.email, party);
-      toast("Dados atualizados");
+      const r = await api.setGuests(token, rooms);
+      if (name.trim() && name.trim() !== me.name) await api.updateMe(token, name.trim(), { rooms: r.rooms, people: r.people });
+      saveIdentity(name.trim() || me.name, me.email);
+      toast(afterVote ? "Pronto! Lista de hóspedes enviada" : "Lista de hóspedes atualizada");
       onDone();
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");
@@ -218,15 +268,24 @@ export function PartySheet({
   };
 
   return (
-    <Sheet open={open} onClose={onClose} title="Seus dados">
+    <Sheet open={open} onClose={onClose} title={afterVote ? "Voto registrado! Quem vai com você?" : "Quem vai com você"}>
       <form className="form compact" onSubmit={submit}>
+        <p className="muted">
+          Diga quem dorme em cada quarto, com a idade das crianças. É com isso que {bundle.trip.start_date ? "o organizador pede o preço" : "o organizador vai pedir o preço"} aos
+          hotéis.
+        </p>
         <Field label="Seu nome">
           <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} autoComplete="name" />
         </Field>
-        <PartyFields value={party} onChange={setParty} />
+        <GuestsEditor value={draft} onChange={setDraft} />
         <button className="btn btn-primary btn-lg btn-block" disabled={busy}>
-          {busy && <Spinner />} Salvar
+          {busy && <Spinner />} Salvar lista de hóspedes
         </button>
+        {afterVote && (
+          <button type="button" className="btn btn-ghost btn-block" onClick={onClose}>
+            Faço depois
+          </button>
+        )}
       </form>
     </Sheet>
   );

@@ -5,7 +5,7 @@ import { api, type TripInput } from "../lib/api";
 import { organizerLink, organizerMailto, partyLabel, sendOrganizerLink } from "../lib/invite";
 import { back, go } from "../lib/router";
 import type { TripState } from "../lib/useTrip";
-import { TripFields } from "./TripForm";
+import { datesError, TripFields } from "./TripForm";
 
 export function TripSettings({ state }: { state: TripState }) {
   const toast = useToast();
@@ -46,6 +46,8 @@ export function TripSettings({ state }: { state: TripState }) {
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
+    const bad = datesError(form);
+    if (bad) return toast(bad, "error");
     setBusy(true);
     try {
       await api.updateTrip(token, form);

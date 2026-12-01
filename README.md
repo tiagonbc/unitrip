@@ -4,15 +4,19 @@ Votação em família para escolher o hotel das férias. Quem organiza cola os l
 
 ## Como usar
 
-1. Abra o app e toque em **Criar votação de hotel**. Informe nome da viagem, destino, datas e os lugares importantes (praia, parque, aeroporto…). O **link de organizador** chega no seu e-mail.
+1. Abra o app e toque em **Criar votação de hotel**. Informe nome da viagem, destino, as datas de entrada e saída (obrigatórias: é com elas que os hotéis dão preço e vaga) e os lugares importantes (praia, parque, aeroporto…). O **link de organizador** chega no seu e-mail.
 2. Cole o link de cada hotel (site oficial, Booking, Decolar, TripAdvisor ou Google Maps). Confira a revisão: nome, fotos, posição no mapa, preço, alimentação e sua observação.
-3. Toque em **Convidar**: edite a mensagem e mande pelo WhatsApp, ou digite os e-mails dos convidados para o app mandar o convite. Ninguém precisa criar conta: cada pessoa só informa nome, e-mail, quantos quartos e quantas pessoas, e vota.
-4. Na aba **Resultado**, o **Painel do organizador** mostra:
+3. Toque em **Convidar**: edite a mensagem e mande pelo WhatsApp, ou digite os e-mails dos convidados para o app mandar o convite. Ninguém precisa criar conta: cada pessoa informa só nome e e-mail e vota. Logo depois do voto, o app pede quem vai em cada quarto (nome de cada hóspede e idade das crianças).
+4. Em cada hotel, a seção **Preço e disponibilidade** mostra a cotação e o botão **Ver disponibilidade**, que abre o sistema de reservas do próprio hotel já com as datas e os quartos da família. Para hotéis que só atendem por WhatsApp, o organizador tem o botão **Pedir cotação no WhatsApp**, com a mensagem pronta. A resposta do hotel pode ser colada em **Registrar cotação**: a IA preenche valor, o que inclui e condições, e o organizador confere.
+5. Na aba **Resultado**, o **Painel do organizador** mostra:
    - quem votou em qual hotel, com e-mail, quartos e pessoas;
-   - os totais de pessoas e quartos;
+   - a lista de hóspedes de cada um, por quarto;
+   - quais hotéis já têm cotação para as datas da viagem;
    - a situação de cada convidado.
 
-   Dali você lembra quem falta (e-mail ou WhatsApp), copia um resumo para o grupo e encerra a votação.
+   Dali você lembra quem falta (e-mail ou WhatsApp), pede as listas de hóspedes, copia a lista para o hotel, copia um resumo para o grupo e encerra a votação.
+
+Preço e vaga não vêm da IA: a IA não tem acesso aos sistemas de reservas e inventaria. O link de disponibilidade é montado por regra (modelo de endereço de cada sistema de reservas, em `src/lib/booking.ts`), e quem mostra preço e vaga é o site do hotel.
 
 Dicas:
 - Links do site oficial do hotel trazem mais fotos. Booking e Airbnb bloqueiam leitura automática: sem a pesquisa com IA, o app usa só o nome do link e o mapa.

@@ -1,6 +1,7 @@
 import {
   BedDouble,
   Building2,
+  CalendarDays,
   Crown,
   Heart,
   LayoutGrid,
@@ -25,8 +26,9 @@ import { HotelCard } from "../components/HotelCard";
 import { type MapMarker, MapView } from "../components/MapView";
 import { Avatar, AvatarStack, Empty, SafeImg, ScoreStar, Spinner, useToast } from "../components/ui";
 import { OrganizerPanel } from "../components/OrganizerPanel";
-import { JoinSheet, PartySheet, ShareSheet, VoteSheet } from "../components/Voting";
+import { GuestsSheet, JoinSheet, ShareSheet, VoteSheet } from "../components/Voting";
 import { api } from "../lib/api";
+import { fmtBRL, priceLabel } from "../lib/booking";
 import { beachText, coverOf, fmtDateRange, fmtKm, joinNames, nearestBeach, plural, shortPrice } from "../lib/format";
 import { go } from "../lib/router";
 import { organizerMailto, partyLabel } from "../lib/invite";
@@ -50,6 +52,7 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
   const [joinOpen, setJoinOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [partyOpen, setPartyOpen] = useState(false);
+  const [afterVote, setAfterVote] = useState(false);
   const [linkPending, setLinkPending] = useState(() => (bundle ? adminLinkPending(bundle.trip.slug) : false));
   const [voteFor, setVoteFor] = useState<Hotel | null>(null);
   const [pendingVote, setPendingVote] = useState<Hotel | null>(null);
@@ -108,18 +111,28 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
           onDone={() => {
             setVoteFor(null);
             void state.changed();
+            // Logo depois do voto: quem vai em cada quarto (se ainda não disse).
+            if (!me.guests) {
+              setAfterVote(true);
+              setPartyOpen(true);
+            }
           }}
         />
       )}
       <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} bundle={bundle} token={token} onChanged={() => void state.changed()} />
       {token && me && (
-        <PartySheet
+        <GuestsSheet
           open={partyOpen}
-          onClose={() => setPartyOpen(false)}
+          afterVote={afterVote}
+          onClose={() => {
+            setPartyOpen(false);
+            setAfterVote(false);
+          }}
           bundle={bundle}
           token={token}
           onDone={() => {
             setPartyOpen(false);
+            setAfterVote(false);
             void state.changed();
           }}
         />
@@ -184,14 +197,26 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
         </div>
       )}
 
-      {me && token && (!me.rooms || !me.people) && (
+      {isAdmin && token && (!trip.start_date || !trip.end_date) && (
         <div className="banner">
           <div>
-            <strong>Quantos quartos e pessoas?</strong>
-            <span>Ajuda quem organiza a fechar a reserva.</span>
+            <strong>Faltam as datas da viagem</strong>
+            <span>Sem entrada e saída não dá para ver preço e vaga nos hotéis.</span>
+          </div>
+          <button className="btn btn-primary" onClick={() => go(`v/${slug}/ajustes`)}>
+            <CalendarDays size={16} /> Informar
+          </button>
+        </div>
+      )}
+
+      {me && token && !me.guests && (
+        <div className="banner">
+          <div>
+            <strong>Quem vai com você?</strong>
+            <span>Nome de cada hóspede por quarto e a idade das crianças.</span>
           </div>
           <button className="btn btn-outline" onClick={() => setPartyOpen(true)}>
-            <BedDouble size={16} /> Informar
+            <BedDouble size={16} /> Preencher
           </button>
         </div>
       )}
@@ -335,7 +360,10 @@ function MapTab({ bundle }: { bundle: TripBundle }) {
     hotels.forEach((h, i) => {
       if (h.data.lat == null || h.data.lng == null) return;
       const s = computeScore(h.data).total;
-      const pill = shortPrice(h.data.priceRange) ?? (s != null ? `★ ${fmtDec(s)}` : String(i + 1));
+      const q = h.data.quote;
+      const pill =
+        (q?.total != null ? shortBRL(q.total) : q?.perNight != null ? shortBRL(q.perNight) : shortPrice(h.data.priceRange)) ??
+        (s != null ? `★ ${fmtDec(s)}` : String(i + 1));
       list.push({ id: h.id, lat: h.data.lat, lng: h.data.lng, kind: "hotel", label: h.name, pill, highlight: h.id === selected });
     });
     for (const p of trip.pois ?? []) list.push({ id: `poi:${p.name}`, lat: p.lat, lng: p.lng, kind: "trip", label: p.name });
@@ -389,7 +417,7 @@ function MapTab({ bundle }: { bundle: TripBundle }) {
                     <ScoreStar score={s} />
                     <span>{beachText(h) ?? h.data.city ?? h.data.category}</span>
                   </span>
-                  {h.data.priceRange && <span className="map-card-price">{h.data.priceRange}</span>}
+                  {priceLabel(h, bundle.trip).kind !== "none" && <span className="map-card-price">{priceLabel(h, bundle.trip).main}</span>}
                   <span className="map-card-line">{n ? plural(n, "voto", "votos") : "Nenhum voto ainda"}</span>
                 </span>
               </button>
@@ -644,7 +672,13 @@ function Compare({ bundle }: { bundle: TripBundle }) {
       },
     })),
     { label: "Alimentação", get: (h) => h.data.meals ?? "–" },
-    { label: "Preço", get: (h) => h.data.priceRange ?? "–" },
+    {
+      label: "Preço",
+      get: (h) => {
+        const p = priceLabel(h, trip);
+        return p.kind === "none" ? "Sem cotação" : p.sub ? `${p.main} (${p.sub})` : p.main;
+      },
+    },
     { label: "Votos", get: (h) => String(bundle.votes.filter((v) => v.hotel_id === h.id).length) },
   ];
   return (
@@ -672,4 +706,9 @@ function Compare({ bundle }: { bundle: TripBundle }) {
       </div>
     </>
   );
+}
+
+/** R$ 4.380 → "R$ 4,4 mil" no pino do mapa (curto). */
+function shortBRL(n: number): string {
+  return n >= 10_000 ? `R$ ${Math.round(n / 1000)} mil` : n >= 1000 ? `R$ ${(n / 1000).toFixed(1).replace(".", ",")} mil` : fmtBRL(n);
 }
