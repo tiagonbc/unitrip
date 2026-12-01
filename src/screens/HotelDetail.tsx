@@ -202,7 +202,14 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
   return (
     <div className={`page detail ${open ? "has-vote-bar" : ""}`}>
       <div className="detail-hero">
-        <Gallery photos={photos} alt={hotel.name} ratio="1 / 1" rounded={false} onOpen={(i) => setLightbox({ photos, start: i })} />
+        <Gallery
+          photos={photos}
+          alt={hotel.name}
+          ratio="1 / 1"
+          rounded={false}
+          onOpen={(i) => setLightbox({ photos, start: i })}
+          overlay={!ownPhotos && photos.length > 0 ? <span className="region-flag">Fotos da região, não do hotel</span> : undefined}
+        />
         <TopBar
           transparent
           onBack={() => back(`v/${trip.slug}`)}

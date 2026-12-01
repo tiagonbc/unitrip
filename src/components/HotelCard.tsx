@@ -1,5 +1,5 @@
 import { Crown, Heart, Trophy } from "lucide-react";
-import { airport, beachText, fmtKm, hotelPhotos, plural } from "../lib/format";
+import { airport, beachText, fmtKm, hasOwnPhotos, hotelPhotos, plural } from "../lib/format";
 import { go } from "../lib/router";
 import { computeScore, fmtDec, scoreLabel } from "../lib/score";
 import type { Hotel, Participant, TripBundle } from "../lib/types";
@@ -29,6 +29,8 @@ export function HotelCard({
   const winner = bundle.trip.winner_hotel_id === hotel.id;
   const open = bundle.trip.status === "open";
   const detail = () => go(`v/${bundle.trip.slug}/h/${hotel.id}`);
+  const photos = hotelPhotos(hotel);
+  const regionOnly = !hasOwnPhotos(hotel) && photos.length > 0;
 
   const air = airport(hotel);
   const place = [d.category, d.city].filter(Boolean).join(" · ") || d.sourceHost;
@@ -51,16 +53,19 @@ export function HotelCard({
     <article className={`hotel-card ${mine ? "is-mine" : ""} ${winner ? "is-winner" : ""}`}>
       <div className="hc-media">
         <Gallery
-          photos={hotelPhotos(hotel)}
+          photos={photos}
           alt={hotel.name}
           onOpen={detail}
           showCount={false}
           overlay={
-            badge && (
-              <span className="hc-badge">
-                <badge.Icon size={14} aria-hidden /> {badge.text}
-              </span>
-            )
+            <>
+              {badge && (
+                <span className="hc-badge">
+                  <badge.Icon size={14} aria-hidden /> {badge.text}
+                </span>
+              )}
+              {regionOnly && <span className="region-flag">Fotos da região, não do hotel</span>}
+            </>
           }
         />
         {open && (

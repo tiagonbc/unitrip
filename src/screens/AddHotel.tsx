@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, ClipboardPaste, ImagePlus, Link2, MapPin, RotateCcw, Search, Sparkles, X } from "lucide-react";
+import { AlertTriangle, Check, ClipboardPaste, ImagePlus, Link2, MapPin, RotateCcw, Search, Sparkles, Star, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type MapMarker, MapView } from "../components/MapView";
 import { PlaceSearch } from "../components/PlaceSearch";
@@ -299,6 +299,12 @@ function ReviewView(props: {
   };
 
   const kept = data.photos.filter((p) => !removed.has(p.url)).length;
+  // A capa é a primeira foto que ficou. ★ leva outra foto para o começo.
+  const coverUrl = data.photos.find((p) => !removed.has(p.url))?.url;
+  const makeCover = (url: string) => {
+    const chosen = data.photos.find((p) => p.url === url);
+    if (chosen) setData({ ...data, photos: [chosen, ...data.photos.filter((p) => p.url !== url)] });
+  };
 
   return (
     <div className="page">
@@ -330,35 +336,50 @@ function ReviewView(props: {
 
         <div className="field">
           <span className="field-label">
-            Fotos ({kept} de {data.photos.length}) · toque para tirar
+            Fotos ({kept} de {data.photos.length}) · toque para tirar · ★ escolhe a capa
           </span>
           {data.photos.length === 0 ? (
-            <p className="muted small">Nenhuma foto do hotel encontrada. {data.regionPhotos.length ? "Vamos mostrar fotos da região." : ""}</p>
+            <p className="muted small">
+              Nenhuma foto do hotel encontrada. Cole abaixo links de fotos do site do hotel.
+              {data.regionPhotos.length ? " Até lá, o cartão mostra fotos da região, com aviso." : ""}
+            </p>
           ) : (
             <div className="photo-pick">
               {data.photos.map((p) => {
                 const off = removed.has(p.url);
+                const isCover = !off && p.url === coverUrl;
                 return (
-                  <button
-                    type="button"
-                    key={p.url}
-                    className={off ? "off" : ""}
-                    onClick={() => {
-                      const s = new Set(removed);
-                      if (off) s.delete(p.url);
-                      else s.add(p.url);
-                      setRemoved(s);
-                    }}
-                  >
-                    <img
-                      src={p.url}
-                      alt=""
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                      onError={() => setRemoved(new Set(removed).add(p.url))}
-                    />
-                    <span className="photo-x">{off ? <RotateCcw size={14} /> : <X size={14} />}</span>
-                  </button>
+                  <div key={p.url} className={`photo-tile ${off ? "off" : ""} ${isCover ? "is-cover" : ""}`}>
+                    <button
+                      type="button"
+                      className="photo-toggle"
+                      aria-label={off ? "Voltar esta foto" : "Tirar esta foto"}
+                      onClick={() => {
+                        const s = new Set(removed);
+                        if (off) s.delete(p.url);
+                        else s.add(p.url);
+                        setRemoved(s);
+                      }}
+                    >
+                      <img
+                        src={p.url}
+                        alt=""
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        onError={() => setRemoved(new Set(removed).add(p.url))}
+                      />
+                      <span className="photo-x">{off ? <RotateCcw size={14} /> : <X size={14} />}</span>
+                    </button>
+                    {isCover ? (
+                      <span className="photo-cover">Capa</span>
+                    ) : (
+                      !off && (
+                        <button type="button" className="photo-cover-btn" aria-label="Usar como capa" onClick={() => makeCover(p.url)}>
+                          <Star size={14} />
+                        </button>
+                      )
+                    )}
+                  </div>
                 );
               })}
             </div>

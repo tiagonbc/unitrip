@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, tripChannel } from "./api";
-import { coverOf } from "./format";
+import { tripCover } from "./format";
 import { rememberTrip, tokenFor } from "./store";
 import type { TripBundle } from "./types";
 
@@ -41,7 +41,8 @@ export function useTrip(slug: string): TripState {
           rememberTrip(slug, { token: null });
           setTokenState(null);
         }
-        const cover = b.hotels.map(coverOf).find(Boolean) ?? null;
+        // Capa da votação na lista "Suas viagens": foto de hotel, não da região.
+        const cover = tripCover(b.hotels);
         rememberTrip(slug, { title: b.trip.title, destination: b.trip.destination, cover });
       }
     } catch (e) {

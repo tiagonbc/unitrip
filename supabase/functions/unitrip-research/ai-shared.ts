@@ -13,9 +13,13 @@ export const RESEARCH_SCHEMA = {
   required: [
     "name", "category", "stars", "rating_value", "rating_scale", "rating_count", "rating_source", "price_range",
     "address", "city", "latitude", "longitude", "summary", "briefing", "highlights", "watchouts", "amenities",
-    "categories", "photos", "attractions", "sources",
+    "categories", "photos", "attractions", "sources", "official_site",
   ],
   properties: {
+    official_site: {
+      ...nullable("string"),
+      description: "Endereço do site oficial do próprio hotel (não Booking, TripAdvisor, Decolar, Google ou redes sociais)",
+    },
     name: nullable("string"),
     category: { ...nullable("string"), description: "Ex.: Resort all-inclusive, Pousada pé na areia, Hotel urbano" },
     stars: nullable("number"),
@@ -81,7 +85,8 @@ export const RESEARCH_RULES = `Regras:
 - Só informe o que encontrou nas fontes. Use null quando não souber. Nunca invente nota, preço, coordenada ou link de foto.
 - rating_*: só a nota média de um site independente (Booking, Google, TripAdvisor, Decolar...). Depoimentos ou "avaliações" exibidos no próprio site do hotel não contam: nesse caso use null.
 - Texto do próprio hotel é propaganda. Se não houver opiniões de hóspedes nem fontes independentes, seja conservador nas notas de categoria (no máximo 8) e diga na justificativa que a nota vem só da descrição do hotel.
-- photos: apenas URLs diretas de imagem (jpg, jpeg, png, webp) que apareceram nas páginas do hotel ou de sites de reserva. No máximo 15. Nada de logotipos, ícones ou mapas. Se não viu nenhum link de imagem, deixe a lista vazia.
+- official_site: o endereço do site oficial do próprio hotel, se encontrar (não vale site de reserva, de avaliação nem rede social).
+- photos: apenas URLs diretas de imagem (jpg, jpeg, png, webp) do PRÓPRIO hotel, de preferência do site oficial. No máximo 15. Nada de logotipos, ícones, mapas, panfletos de promoção, fotos de hóspedes ou de outros hotéis, nem paisagens da região. Se não viu nenhum link de imagem, deixe a lista vazia.
 - categories: nota de 0 a 10 para localização, conforto, lazer, gastronomia, família/crianças e custo-benefício, cada uma com uma frase de justificativa baseada no que encontrou. Use score null quando não houver informação suficiente.
 - briefing: 2 a 4 parágrafos curtos para uma família decidir: para quem o hotel é bom, localização e acesso à praia ou aos pontos da viagem, estrutura, comida, o que os hóspedes elogiam e do que reclamam.
 - highlights e watchouts: de 3 a 6 itens curtos cada.
@@ -146,6 +151,10 @@ export function normalizeAiResult(raw: unknown): AiResult {
       .filter((a) => str(a.name))
       .map((a) => ({ name: str(a.name)!, kind: str(a.kind) ?? "", distance_km: num(a.distance_km), note: str(a.note) })),
     sources: strList(r.sources).filter((s) => /^https?:\/\//.test(s)),
+    official_site: (() => {
+      const u = str(r.official_site);
+      return u && /^https?:\/\//.test(u) ? u : null;
+    })(),
   };
 }
 
