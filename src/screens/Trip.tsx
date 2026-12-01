@@ -6,7 +6,7 @@ import { Avatar, AvatarStack, Empty, SafeImg, ScoreRing, Spinner, TopBar, useToa
 import { OrganizerPanel } from "../components/OrganizerPanel";
 import { JoinSheet, PartySheet, ShareSheet, VoteSheet } from "../components/Voting";
 import { api } from "../lib/api";
-import { coverOf, fmtDateRange, fmtDistance, fmtKm, nearestBeach, nights, plural } from "../lib/format";
+import { coverOf, fmtDateRange, tripCover, fmtDistance, fmtKm, nearestBeach, nights, plural } from "../lib/format";
 import { go } from "../lib/router";
 import { organizerMailto, partyLabel } from "../lib/invite";
 import { adminLinkPending, setAdminLinkPending } from "../lib/store";
@@ -32,7 +32,7 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
   const isAdmin = !!me?.is_admin;
   const dates = fmtDateRange(trip.start_date, trip.end_date);
   const n = nights(trip.start_date, trip.end_date);
-  const cover = hotels.map(coverOf).find(Boolean);
+  const cover = tripCover(hotels);
 
   const askVote = (h: Hotel) => {
     if (!token || !me) {

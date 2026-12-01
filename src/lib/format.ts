@@ -71,6 +71,16 @@ export function coverOf(h: Hotel): string | null {
   return hotelPhotos(h)[0]?.url ?? null;
 }
 
+/** true quando o hotel tem fotos próprias (senão o app mostra fotos da região, com aviso). */
+export function hasOwnPhotos(h: Hotel): boolean {
+  return (h.data.photos ?? []).length > 0;
+}
+
+/** Capa da votação: a primeira foto própria de algum hotel; fotos da região só se nenhum tiver. */
+export function tripCover(hotels: Hotel[]): string | null {
+  return hotels.find(hasOwnPhotos)?.data.photos[0]?.url ?? hotels.map(coverOf).find(Boolean) ?? null;
+}
+
 export function nearestBeach(h: Hotel): Nearby | null {
   return (h.data.nearby ?? []).filter((n) => n.kind === "beach" && n.km >= 0).sort((a, b) => a.km - b.km)[0] ?? null;
 }

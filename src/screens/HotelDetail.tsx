@@ -124,6 +124,7 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
           ratio="1 / 0.9"
           rounded={false}
           onOpen={(i) => setLightbox({ photos, start: i })}
+          overlay={!ownPhotos && photos.length > 0 ? <span className="region-flag">Fotos da região, não do hotel</span> : undefined}
         />
         <TopBar transparent onBack={() => back(`v/${trip.slug}`)} />
       </div>

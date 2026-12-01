@@ -31,6 +31,18 @@ App de votação em família para escolher hotel de férias. Leia o [README.md](
 - A Edge Function deployada é uma cópia: depois de mudar `research.ts`, `ai*.ts` ou `index.ts` em algo que o servidor usa, publique de novo (comando no README).
 - A IA é escolhida pelo segredo que existir na Edge Function: `GEMINI_API_KEY` (padrão do projeto) usa `ai-gemini.ts`. É REST `generateContent` com `gemini-3.8-flash`, Busca Google + URL context e saída JSON por schema. Se o plano ou o modelo recusar a busca ou o schema, ele tenta de novo sem eles. Em 503 ou falta de cota, passa para os modelos de reserva em `GEMINI_FALLBACK_MODELS`. Sem a chave do Gemini, `ANTHROPIC_API_KEY` usa `ai.ts` (Claude). Formato, regras e normalização ficam em `ai-shared.ts`. Há limites diários em `index.ts`.
 
+## Fotos dos hotéis
+
+- Fotos do site oficial do próprio hotel têm preferência:
+  - Se a página inicial tem menos de 15 fotos, `moreSiteImages` busca nas páginas internas (galeria, acomodações, lazer).
+  - Se o link era de reserva ou mapa, a IA devolve `official_site` e as fotos de lá vão na frente.
+  - Fotos de outros sites que a IA achar só entram se o site do hotel trouxer menos de 5.
+- `IMG_BAD`/`IMG_BAD_2` e `TESTIMONIAL_CTX` descartam logos, fundos, panfletos de promoção e fotos de hóspedes (seções de depoimentos).
+- `imageKey` junta a mesma foto em tamanhos diferentes, e `photoScore` escolhe a capa: piscina, fachada, vista aérea e quartos primeiro; trilhas e passeios por último.
+- Fotos da região (Wikimedia) nunca se passam por fotos do hotel: o cartão mostra o aviso "Fotos da região, não do hotel". A capa da votação usa só fotos de hotel (`tripCover`).
+- Na revisão, o organizador tira fotos e escolhe a capa (★).
+- Sites montados por JavaScript (ex.: plataforma Foco/motor-reserva) chegam vazios ao servidor: o aviso pede para colar links de fotos na revisão. Não chame APIs internas desses sites fingindo ser o navegador.
+
 ## Comandos
 
 - `npm run typecheck` antes de encerrar qualquer tarefa.

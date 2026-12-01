@@ -104,6 +104,8 @@ export type AiResult = {
   photos: { url: string; caption: string | null }[];
   attractions: { name: string; kind: string; distance_km: number | null; note: string | null }[];
   sources: string[];
+  /** Endereço do site oficial do hotel (não de reserva), para buscar as fotos lá. */
+  official_site?: string | null;
 };
 
 export type AiContext = {
@@ -385,10 +387,109 @@ export function absolutize(src: string, base: string): string | null {
 
 const IMG_BAD = /logo|icon|sprite|avatar|favicon|badge|pixel|spinner|loader|placeholder|blank|dummy|emoji|flag|payment|banner-ad|tracking|\/ads?\/|captcha|\.svg|\.gif|square(?:60|90|120|180)|staticmap|maps\.googleapis|\/bt[-_]|btn[-_]|botao|button|\/selo|\/seta|arrow|\/themes\/[^/]+\/(?:img|images)\//i;
 const IMG_EXT = /\.(jpe?g|png|webp|avif)(\?|$)/i;
+/** Fundos, texturas, panfletos de promoção e fotos de pessoas (depoimentos) não são fotos do hotel. */
+const IMG_BAD_2 = /\/bg[-_]|[-_]bg\d*[-_.]|background|subheader|section[-_]?bg|textur|click2call|promo|flyer|panfleto|cupom|black[-_]?friday|reveillon|carnaval|\/pets?\.(?:png|jpe?g|webp)|depoiment|testimon|review|avaliac|perfil|profile|author|autor|team|equipe|parceir|partner|certificat|tripadvisor|qrcode|qr[-_]code/i;
+/** Seção de depoimentos/avaliações: as imagens ali costumam ser de hóspedes, não do hotel. */
+const TESTIMONIAL_CTX = /depoiment|testimon|o que dizem|dizem nossos|nossos clientes|reviews?\b|avalia[çc][õo]es/i;
+
+/** Mesma foto em tamanhos diferentes (-1920w, -640w, -300x200, -hash) vira uma só. */
+export function imageKey(u: string): string {
+  const clean = u.replace(/[?#].*$/, "");
+  let file = clean.split("/").pop() ?? clean;
+  try {
+    file = decodeURIComponent(file);
+  } catch { /* nome com % solto */ }
+  file = file
+    .toLowerCase()
+    .replace(/\.(jpe?g|png|webp|avif)$/, "")
+    .replace(/-(jpe?g|png|webp)$/, "")
+    .replace(/-\d{2,4}x\d{2,4}$/, "")
+    .replace(/-\d{3,4}w$/, "")
+    .replace(/-[0-9a-f]{8}$/, "")
+    .replace(/-\d{3,4}w$/, "");
+  return file.length >= 6 ? file : clean.toLowerCase();
+}
+
+/** Nota para escolher a capa: estrutura do hotel primeiro; passeios da região por último. */
+export function photoScore(u: string, alt = ""): number {
+  let file = u.replace(/[?#].*$/, "").split("/").pop() ?? "";
+  try {
+    file = decodeURIComponent(file);
+  } catch { /* nome com % solto */ }
+  const t = `${file} ${alt}`.toLowerCase();
+  let s = 0;
+  if (/fachada|a[ée]rea|aerial|drone|dji_|piscina|pool|vista|head|hero|capa|principal|panor|chal[eé]|bangal|su[ií]te|quarto|apartamento|room|estrutura|recep|deck/.test(t)) s += 2;
+  if (/slide|banner/.test(t)) s += 1;
+  if (/trilha|cachoeira|cavalg|bike|ciclis|rapel|escalad|passeio|tirolesa/.test(t)) s -= 2;
+  return s;
+}
+
+/** Páginas internas que costumam ter as fotos do hotel. */
+const GALLERY_PATH = /galeria|gallery|fotos|photos|midia|m[ií]dia|media|acomoda|quartos|rooms|su[ií]tes|chal[eé]s?|bangal|lazer|estrutura|infraestrutura|a-pousada|o-hotel|sobre|quem-somos/i;
+const SKIP_PATH = /depoiment|avalia|blog|noticia|politica|privacidade|termos|cancel|regulament|contato|fale-conosco|trabalhe|login|reserv|booking|carrinho|promo|pacote|feriado|evento|day-use/i;
+/** Hosts de reserva/mapas: nunca são o site oficial do hotel. */
+export const OTA_HOST = /booking|tripadvisor|expedia|hoteis\.com|hotels\.com|decolar|airbnb|google\.|goo\.gl|trivago|kayak|agoda|hurb|maxmilhas|cvc|zarpo/i;
+
+/**
+ * Fotos das páginas internas do próprio site (galeria, acomodações, lazer).
+ * Usado quando a página inicial tem poucas fotos ou só banners de promoção.
+ */
+export async function moreSiteImages(html: string, baseUrl: string, have: string[], maxPages = 3): Promise<string[]> {
+  let base: URL;
+  try {
+    base = new URL(baseUrl);
+  } catch {
+    return [];
+  }
+  const host = base.hostname.replace(/^www\./, "");
+  const links = new Set<string>();
+  for (const m of html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"'#]+)["']/gi)) {
+    const abs = absolutize(m[1], baseUrl);
+    if (!abs) continue;
+    let u: URL;
+    try {
+      u = new URL(abs);
+    } catch {
+      continue;
+    }
+    if (u.hostname.replace(/^www\./, "") !== host) continue;
+    if (u.pathname.replace(/\/$/, "") === base.pathname.replace(/\/$/, "")) continue;
+    if (/\.(jpe?g|png|webp|pdf|zip)$/i.test(u.pathname) || SKIP_PATH.test(u.pathname) || !GALLERY_PATH.test(u.pathname)) continue;
+    u.hash = "";
+    links.add(u.toString().replace(/\/$/, ""));
+  }
+  const rank = (s: string) =>
+    /galeria|gallery|fotos|photos|m[ií]dia|media/i.test(s) ? 0 : /acomoda|quartos|rooms|su[ií]tes|chal|bangal/i.test(s) ? 1 : /lazer|estrutura/i.test(s) ? 2 : 3;
+  const pick = [...links].sort((a, b) => rank(a) - rank(b)).slice(0, maxPages);
+  const pages = await Promise.all(pick.map((u) => fetchPage(u).catch(() => null)));
+  const seen = new Set(have.map(imageKey));
+  const out: string[] = [];
+  for (const p of pages) {
+    if (!p?.html || p.blocked) continue;
+    for (const u of extractFromHtml(p.html, p.finalUrl).images) {
+      const k = imageKey(u);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(u);
+    }
+  }
+  return out.slice(0, 40);
+}
+
+/** Junta fotos da página inicial e das internas; as internas (galeria) ganham um ponto na disputa pela capa. */
+export function mergeSitePhotos(home: string[], inner: string[]): string[] {
+  return [...home.map((u, i) => ({ u, i, s: photoScore(u) })), ...inner.map((u, i) => ({ u, i: 1000 + i, s: photoScore(u) + 1 }))]
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .map((x) => x.u)
+    .slice(0, 30);
+}
 
 function upgradeImage(u: string): string {
   // Booking: troca miniaturas pela versão grande.
   if (/bstatic\.com/.test(u)) return u.replace(/\/(max|square)\d+(x\d+)?\//, "/max1024x768/");
+  // WordPress: miniatura pequena (ex.: -150x150.jpg) vira a foto original.
+  const wp = u.match(/(\/wp-content\/uploads\/.+)-(\d{2,4})x(\d{2,4})(\.(?:jpe?g|png|webp))(\?.*)?$/i);
+  if (wp && Number(wp[2]) < 500 && Number(wp[3]) < 500) return u.replace(`-${wp[2]}x${wp[3]}${wp[4]}`, wp[4]);
   return u;
 }
 
@@ -502,8 +603,14 @@ export function extractFromHtml(html: string, baseUrl: string): Extracted {
 
   // <img>, <source srcset>, background-image
   const tagImages: string[] = [];
+  const altOf = new Map<string, string>();
   for (const m of html.matchAll(/<(img|source)\b[^>]*>/gi)) {
     const a = parseAttrs(m[0]);
+    // Dentro de uma seção de depoimentos? Olha o trecho desde o último <section> antes da imagem.
+    const before = html.slice(Math.max(0, (m.index ?? 0) - 2500), m.index ?? 0);
+    const cut = Math.max(before.lastIndexOf("<section"), before.lastIndexOf("</section"));
+    if (cut >= 0 && TESTIMONIAL_CTX.test(before.slice(cut))) continue;
+    if (IMG_BAD_2.test(`${a.class ?? ""} ${a.alt ?? ""} ${a.id ?? ""}`)) continue;
     const w = num(a.width);
     const h = num(a.height);
     if ((w != null && w < 240) || (h != null && h < 160)) continue;
@@ -521,7 +628,10 @@ export function extractFromHtml(html: string, baseUrl: string): Extracted {
       }
     }
     const src = best || a["data-src"] || a["data-lazy-src"] || a["data-original"] || a["data-url"] || a.src;
-    if (src) tagImages.push(src);
+    if (src) {
+      tagImages.push(src);
+      if (a.alt) altOf.set(src, a.alt);
+    }
   }
   for (const m of html.matchAll(/background-image\s*:\s*url\((['"]?)([^'")]+)\1\)/gi)) tagImages.push(m[2]);
   // Galerias montadas por JavaScript costumam trazer as URLs em JSON dentro de <script>.
@@ -535,18 +645,25 @@ export function extractFromHtml(html: string, baseUrl: string): Extracted {
   const push = (raw: string, strict: boolean) => {
     const abs = absolutize(raw, baseUrl);
     if (!abs) return;
-    if (IMG_BAD.test(abs)) return;
+    if (IMG_BAD.test(abs) || IMG_BAD_2.test(abs)) return;
     if (strict && !IMG_EXT.test(abs) && !/\/(images?|photos?|media|uploads|xdata)\//i.test(abs)) return;
     const up = upgradeImage(abs);
-    const key = up.replace(/\?.*$/, "").replace(/-\d{2,4}x\d{2,4}(?=\.\w+$)/, "");
+    const key = imageKey(up);
     if (seen.has(key)) return;
     seen.add(key);
     ex.images.push(up);
+    scores.set(up, photoScore(up, altOf.get(raw) ?? ""));
   };
+  const scores = new Map<string, number>();
   for (const i of images) push(i, false);
   for (const i of tagImages) push(i, true);
   for (const i of scriptImages) if (ex.images.length < 40) push(i, true);
-  ex.images = ex.images.slice(0, 30);
+  // Ordem estável: só sobe o que tem cara de foto da estrutura do hotel.
+  ex.images = ex.images
+    .map((u, i) => ({ u, i, s: scores.get(u) ?? 0 }))
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .map((x) => x.u)
+    .slice(0, 30);
 
   // Coordenadas soltas na página (mapas incorporados)
   if (ex.lat == null) {
@@ -1207,8 +1324,12 @@ export async function researchHotel(input: ResearchInput): Promise<HotelData> {
   const ex: Extracted = page.html && !page.blocked ? extractFromHtml(page.html, page.finalUrl) : extractFromHtml("", page.finalUrl);
   const hints = { ...hintsFromUrl(url), ...Object.fromEntries(Object.entries(hintsFromUrl(page.finalUrl)).filter(([, v]) => v != null)) };
   if (page.blocked || !page.html) {
+    // Sites montados por JavaScript (Angular/React) chegam como uma casca vazia: não é bloqueio, mas não dá para ler.
+    const jsShell = !!page.html && /<(?:[a-z]+-root|app-root)\b|<div id=["'](?:root|app|__next)["']>\s*<\/div>/i.test(page.html);
     warnings.push(
-      `O site ${hostLabel(page.finalUrl)} não deixou ler a página automaticamente; usei o nome do link${input.ai ? ", a pesquisa na web" : ""} e o mapa.`,
+      jsShell
+        ? `O site ${hostLabel(page.finalUrl)} monta a página no navegador e não deu para ler as fotos automaticamente. Na revisão, cole links de fotos do site.`
+        : `O site ${hostLabel(page.finalUrl)} não deixou ler a página automaticamente; usei o nome do link${input.ai ? ", a pesquisa na web" : ""} e o mapa.`,
     );
   }
 
@@ -1251,6 +1372,13 @@ export async function researchHotel(input: ResearchInput): Promise<HotelData> {
     sources: [],
     meta: { aiUsed: false, model: null, researchedAt: new Date().toISOString(), warnings },
   };
+
+  // Poucas fotos na página inicial do site do hotel? Busca nas páginas de galeria, acomodações e lazer.
+  if (page.html && !page.blocked && !OTA_HOST.test(hostLabel(page.finalUrl)) && ex.images.length < 15) {
+    log("more site photos");
+    const inner = await moreSiteImages(page.html, page.finalUrl, ex.images);
+    if (inner.length) d.photos = mergeSitePhotos(ex.images, inner).map((u) => ({ url: u, source: "hotel" as const }));
+  }
 
   // Pesquisa com IA (opcional)
   let ai: AiResult | null = null;
@@ -1326,12 +1454,38 @@ export async function researchHotel(input: ResearchInput): Promise<HotelData> {
         d.categories[k as CategoryKey] = { score: round(v.score, 1), note: cleanText(v.note, 240) ?? "", source: "ai" };
       }
     }
-    const seen = new Set(d.photos.map((p) => p.url.replace(/\?.*$/, "")));
+    // Fotos do site oficial do hotel têm preferência. Se o link era de reserva/mapa (ou o site não abriu
+    // e a IA achou outro endereço), busca as fotos direto no site do hotel e coloca na frente.
+    const official = typeof ai.official_site === "string" && /^https?:\/\//.test(ai.official_site) ? ai.official_site : null;
+    const ownCount = () => d.photos.filter((p) => p.source === "hotel").length;
+    if (official && !OTA_HOST.test(hostLabel(official)) && hostLabel(official) !== hostLabel(page.finalUrl) && ownCount() < 8) {
+      try {
+        assertPublicUrl(official);
+        log("official site photos");
+        const op = await fetchPage(official);
+        if (op.html && !op.blocked) {
+          const oex = extractFromHtml(op.html, op.finalUrl);
+          const imgs = oex.images.length < 15 ? mergeSitePhotos(oex.images, await moreSiteImages(op.html, op.finalUrl, oex.images)) : oex.images;
+          if (imgs.length) {
+            const keys = new Set(imgs.map(imageKey));
+            d.photos = [...imgs.map((u) => ({ url: u, source: "hotel" as const })), ...d.photos.filter((p) => !keys.has(imageKey(p.url)))];
+            sources.add(op.finalUrl);
+          }
+        }
+      } catch { /* segue com o que tem */ }
+    }
+    // Fotos que a IA achou em outros sites: só entram se o site do hotel trouxe poucas.
+    const officialHost = official ? hostLabel(official) : null;
+    const seen = new Set(d.photos.map((p) => imageKey(p.url)));
+    let extra = 0;
     for (const p of ai.photos ?? []) {
       const abs = absolutize(p.url ?? "", url);
-      if (!abs || IMG_BAD.test(abs) || seen.has(abs.replace(/\?.*$/, ""))) continue;
-      seen.add(abs.replace(/\?.*$/, ""));
-      d.photos.push({ url: upgradeImage(abs), caption: cleanText(p.caption, 100), source: "ai" });
+      if (!abs || IMG_BAD.test(abs) || IMG_BAD_2.test(abs) || seen.has(imageKey(abs))) continue;
+      const fromOfficial = officialHost != null && hostLabel(abs).endsWith(officialHost.replace(/^www\./, ""));
+      if (!fromOfficial && (ownCount() >= 5 || extra >= 8)) continue;
+      seen.add(imageKey(abs));
+      if (!fromOfficial) extra++;
+      d.photos.push({ url: upgradeImage(abs), caption: cleanText(p.caption, 100), source: fromOfficial ? "hotel" : "ai" });
     }
     for (const s of ai.sources ?? []) if (/^https?:\/\//.test(s)) sources.add(s);
   }

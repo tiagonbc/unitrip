@@ -1,5 +1,5 @@
 import { Heart, Plane, Sparkles, Umbrella } from "lucide-react";
-import { airport, fmtKm, hotelPhotos, nearestBeach } from "../lib/format";
+import { airport, fmtKm, hasOwnPhotos, hotelPhotos, nearestBeach } from "../lib/format";
 import { go } from "../lib/router";
 import { computeScore, fmtDec, scoreLabel } from "../lib/score";
 import type { Hotel, Participant, TripBundle } from "../lib/types";
@@ -41,6 +41,7 @@ export function HotelCard({
             <span className="hc-index">{index + 1}</span>
             {winner && <span className="hc-flag hc-flag-win">🏆 Escolhido</span>}
             {!winner && mine && <span className="hc-flag">❤ Seu voto</span>}
+            {!hasOwnPhotos(hotel) && hotelPhotos(hotel).length > 0 && <span className="region-flag">Fotos da região, não do hotel</span>}
             {voters.length > 0 && (
               <span className="hc-votes-pill">
                 <Heart size={13} fill="currentColor" /> {voters.length}
