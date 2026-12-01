@@ -1,6 +1,6 @@
 import { BedDouble, Check, Copy, Heart, Mail, MessageCircle, Minus, Plus, Share2, Users } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, EmailNotConfigured, type Party } from "../lib/api";
+import { api, EmailNotConfigured, isOrganizerEmail, type Party } from "../lib/api";
 import { coverOf, shareUrl } from "../lib/format";
 import { defaultInviteMessage, mailtoUrl, parseEmails, plainText, whatsappUrl } from "../lib/invite";
 import { lastIdentity, saveIdentity } from "../lib/store";
@@ -83,6 +83,9 @@ export function JoinSheet({
   const [email, setEmail] = useState(saved.email);
   const [party, setParty] = useState<Party>({ rooms: saved.rooms ?? 1, people: saved.people });
   const [busy, setBusy] = useState(false);
+  // E-mail do organizador digitado no link comum: o app não entrega o acesso, oferece mandar o link por e-mail.
+  const [adminEmail, setAdminEmail] = useState<string | null>(null);
+  const [recover, setRecover] = useState<"idle" | "sending" | "sent" | "off">("idle");
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,9 +97,27 @@ export function JoinSheet({
       onJoined(r.token);
       toast(`Bem-vindo(a), ${name.trim().split(" ")[0]}!`);
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      if (isOrganizerEmail(err)) {
+        setAdminEmail(email.trim());
+        setRecover("idle");
+      } else {
+        toast(err instanceof Error ? err.message : String(err), "error");
+      }
     } finally {
       setBusy(false);
+    }
+  };
+
+  const sendAdminLink = async () => {
+    if (!adminEmail) return;
+    setRecover("sending");
+    try {
+      await api.email({ slug, email: adminEmail, kind: "organizer_recover" });
+      setRecover("sent");
+    } catch (err) {
+      if (err instanceof EmailNotConfigured) return setRecover("off");
+      setRecover("idle");
+      toast(err instanceof Error ? err.message : String(err), "error");
     }
   };
 
@@ -110,8 +131,39 @@ export function JoinSheet({
           <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} placeholder="Ex.: Tia Ana" autoComplete="name" />
         </Field>
         <Field label="Seu e-mail">
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="voce@email.com" autoComplete="email" inputMode="email" />
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              setAdminEmail(null);
+            }}
+            required
+            placeholder="voce@email.com"
+            autoComplete="email"
+            inputMode="email"
+          />
         </Field>
+        {adminEmail && (
+          <div className="join-admin" role="alert">
+            <strong>Este e-mail é de quem organiza a votação</strong>
+            <span>
+              Por este link entra só a família. Para entrar como organizador, abra o link de organizador que chegou no seu e-mail quando a
+              votação foi criada.
+            </span>
+            {recover === "sent" ? (
+              <span className="join-admin-ok">
+                <Check size={16} aria-hidden /> Link enviado para {adminEmail}. Confira também a caixa de spam.
+              </span>
+            ) : recover === "off" ? (
+              <span>O envio automático de e-mail ainda não está ligado. Procure o link de organizador no seu e-mail ou nas suas mensagens.</span>
+            ) : (
+              <button type="button" className="btn btn-ghost btn-block" disabled={recover === "sending"} onClick={sendAdminLink}>
+                {recover === "sending" ? <Spinner /> : <Mail size={16} aria-hidden />} Mandar o link para este e-mail
+              </button>
+            )}
+          </div>
+        )}
         <PartyFields value={party} onChange={setParty} />
         <p className="field-hint">Quantos quartos seu grupo precisa e quantas pessoas vão com você (contando você).</p>
         <button className="btn btn-primary btn-lg btn-block" disabled={busy}>

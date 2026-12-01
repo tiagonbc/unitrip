@@ -12,9 +12,21 @@ function friendly(message: string): string {
   return m.charAt(0).toUpperCase() + m.slice(1);
 }
 
+/** Erro de uma função do banco, com o código SQLSTATE (ex.: UTADM). */
+export class ApiError extends Error {
+  code: string | null;
+  constructor(message: string, code: string | null) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/** O e-mail digitado em "Entrar na votação" é do organizador: ele precisa do link de organizador. */
+export const isOrganizerEmail = (e: unknown) => e instanceof ApiError && e.code === "UTADM";
+
 async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.rpc(fn, args);
-  if (error) throw new Error(friendly(error.message));
+  if (error) throw new ApiError(friendly(error.message), error.code ?? null);
   return data as T;
 }
 
@@ -95,7 +107,12 @@ export const api = {
    * Manda e-mail pelo servidor (Gmail). Se o envio ainda não foi configurado,
    * lança EmailNotConfigured e a tela oferece o app de e-mail do celular.
    */
-  async email(body: { slug: string; token: string; kind: "organizer_link" } | { slug: string; token: string; kind: "invites"; invite_ids: string[]; message?: string }) {
+  async email(
+    body:
+      | { slug: string; token: string; kind: "organizer_link" }
+      | { slug: string; token: string; kind: "invites"; invite_ids: string[]; message?: string }
+      | { slug: string; email: string; kind: "organizer_recover" },
+  ) {
     let res: Response;
     try {
       res = await fetch(`${URL}/functions/v1/unitrip-email`, {

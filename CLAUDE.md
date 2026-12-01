@@ -19,6 +19,7 @@ App de votação em família para escolher hotel de férias. Leia o [README.md](
 ## Convidados e e-mail
 
 - Participantes têm `rooms` e `people` (opcionais no banco, pedidos no app). Convites por e-mail ficam em `unitrip_invites`. Só o organizador recebe essa lista, em `get_trip.invites`.
+- O mesmo e-mail recupera o participante (troca de celular), menos o do organizador: `unitrip_join` recusa com o código `UTADM`, e a tela de entrada oferece mandar o link de organizador para esse e-mail (`unitrip-email`, kind `organizer_recover`). Quem pede nunca recebe o token.
 - E-mails saem pela Edge Function `unitrip-email` (Gmail SMTP 465 via nodemailer, segredos `GMAIL_USER`/`GMAIL_APP_PASSWORD`), com limites em `unitrip_email_log`.
 - Sem os segredos, a função responde 503 `{configured:false}`. Nesse caso o app usa `mailto:`; veja `src/lib/invite.ts`.
 - Conteúdo do organizador (título, mensagem, nomes) entra no HTML do e-mail sempre por `esc()`, e no assunto por `oneLine()`.

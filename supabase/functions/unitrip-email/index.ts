@@ -1,7 +1,9 @@
 // Edge Function: e-mails do UniTrip, enviados pelo Gmail (SMTP com senha de app).
 // POST { slug, token, kind: "organizer_link" }               -> manda o link de organizador para o próprio organizador
 // POST { slug, token, kind: "invites", invite_ids, message? } -> manda o convite para votar aos convidados escolhidos
-// Só o organizador (participante admin) pode chamar. Segredos: GMAIL_USER e GMAIL_APP_PASSWORD.
+// POST { slug, email, kind: "organizer_recover" }            -> organizador perdeu o link: se o e-mail for o dele,
+//                                                               manda o link de organizador para esse mesmo e-mail
+// As duas primeiras só o organizador (participante admin) pode chamar. Segredos: GMAIL_USER e GMAIL_APP_PASSWORD.
 // Sem os segredos, responde 503 com { configured: false } e o app abre o e-mail do celular no lugar.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@6.9.16";
@@ -45,28 +47,41 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Use POST" }, 405);
 
-  let body: { slug?: string; token?: string; kind?: string; invite_ids?: string[]; message?: string };
+  let body: { slug?: string; token?: string; email?: string; kind?: string; invite_ids?: string[]; message?: string };
   try {
     body = await req.json();
   } catch {
     return json({ error: "Corpo inválido" }, 400);
   }
   const { slug, token, kind } = body;
-  if (!slug || !token || (kind !== "organizer_link" && kind !== "invites")) {
-    return json({ error: "Faltam dados (slug, token, kind)" }, 400);
+  const recover = kind === "organizer_recover";
+  const askedEmail = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  if (!slug || (recover ? !askedEmail : !token) || (kind !== "organizer_link" && kind !== "invites" && !recover)) {
+    return json({ error: "Faltam dados (slug, token ou e-mail, kind)" }, 400);
   }
+  // A recuperação manda o mesmo e-mail do link de organizador e divide o mesmo limite diário.
+  const mode: "organizer_link" | "invites" = recover ? "organizer_link" : (kind as "organizer_link" | "invites");
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false },
   });
 
-  const { data: me } = await db
-    .from("unitrip_participants")
-    .select("id, name, email, is_admin, trip_id, unitrip_trips!inner(slug, title, destination)")
-    .eq("token", token)
-    .eq("unitrip_trips.slug", slug)
-    .maybeSingle();
-  if (!me || !me.is_admin) return json({ error: "Só quem criou a votação pode mandar e-mails." }, 403);
+  const cols = "id, name, email, token, is_admin, trip_id, unitrip_trips!inner(slug, title, destination)";
+  let me;
+  if (recover) {
+    // O link só vai para o e-mail já cadastrado do organizador; quem pede não recebe o token.
+    const { data: admins } = await db
+      .from("unitrip_participants")
+      .select(cols)
+      .eq("is_admin", true)
+      .eq("unitrip_trips.slug", slug)
+      .limit(5);
+    me = (admins ?? []).find((a) => a.email.toLowerCase() === askedEmail) ?? null;
+    if (!me) return json({ error: "Este e-mail não é de quem organiza esta votação." }, 404);
+  } else {
+    ({ data: me } = await db.from("unitrip_participants").select(cols).eq("token", token).eq("unitrip_trips.slug", slug).maybeSingle());
+    if (!me || !me.is_admin) return json({ error: "Só quem criou a votação pode mandar e-mails." }, 403);
+  }
   const trip = me.unitrip_trips as unknown as { slug: string; title: string; destination: string | null };
 
   const user = Deno.env.get("GMAIL_USER");
@@ -79,7 +94,7 @@ Deno.serve(async (req) => {
   let to: string;
   let bcc: string[] = [];
   let inviteIds: string[] = [];
-  if (kind === "organizer_link") {
+  if (mode === "organizer_link") {
     to = me.email;
   } else {
     const ids = (Array.isArray(body.invite_ids) ? body.invite_ids : []).filter((x) => typeof x === "string").slice(0, 100);
@@ -100,7 +115,7 @@ Deno.serve(async (req) => {
   ]);
   const tripCount = (tripLog ?? []).reduce((a, r) => a + (r.recipients ?? 0), 0);
   const globalCount = (allLog ?? []).reduce((a, r) => a + (r.recipients ?? 0), 0);
-  if (kind === "organizer_link" && (tripLog ?? []).filter((r) => r.kind === "organizer_link").length >= ORGANIZER_LINK_PER_TRIP_PER_DAY) {
+  if (mode === "organizer_link" && (tripLog ?? []).filter((r) => r.kind === "organizer_link").length >= ORGANIZER_LINK_PER_TRIP_PER_DAY) {
     return json({ error: "O link já foi enviado várias vezes hoje. Confira sua caixa de entrada e o spam." }, 429);
   }
   if (tripCount + recipients > RECIPIENTS_PER_TRIP_PER_DAY || globalCount + recipients > RECIPIENTS_GLOBAL_PER_DAY) {
@@ -114,14 +129,14 @@ Deno.serve(async (req) => {
   let html: string;
   let text: string;
 
-  if (kind === "organizer_link") {
-    const adminUrl = `${voteUrl}?k=${token}`;
+  if (mode === "organizer_link") {
+    const adminUrl = `${voteUrl}?k=${me.token}`;
     subject = `Seu link de organizador: ${title}`;
     html = layout(
       `Guarde este link, ${organizer.split(" ")[0]}`,
       `Você criou a votação <strong>${esc(title)}</strong>${trip.destination ? ` (${esc(oneLine(trip.destination, 80))})` : ""}.<br><br>
 O botão abaixo abre a votação <strong>como organizador</strong> em qualquer celular ou computador: adicionar hotéis, ver quem votou e encerrar a votação.<br><br>
-<strong>Não encaminhe este e-mail.</strong> Para convidar a família, use o link de votação:<br><a href="${esc(voteUrl)}">${esc(voteUrl)}</a>`,
+<strong>Não encaminhe este e-mail.</strong> Para convidar a família, use o link de votação:<br><a href="${esc(voteUrl)}">${esc(voteUrl)}</a>${recover ? "<br><br>Alguém pediu este link agora na tela de entrada da votação. Se não foi você, é só ignorar: o link só chega para o seu e-mail." : ""}`,
       { label: "Abrir como organizador", url: adminUrl },
       "Você recebeu este e-mail porque criou uma votação no UniTrip.",
     );
@@ -150,7 +165,7 @@ O botão abaixo abre a votação <strong>como organizador</strong> em qualquer c
       from: { name: "UniTrip", address: user },
       to,
       bcc: bcc.length ? bcc : undefined,
-      replyTo: kind === "invites" ? { name: organizer, address: me.email } : undefined,
+      replyTo: mode === "invites" ? { name: organizer, address: me.email } : undefined,
       subject,
       text,
       html,
@@ -158,12 +173,12 @@ O botão abaixo abre a votação <strong>como organizador</strong> em qualquer c
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.log(`[email ${slug}] falhou: ${msg}`);
-    await db.from("unitrip_email_log").insert({ trip_id: me.trip_id, kind, recipients, ok: false });
+    await db.from("unitrip_email_log").insert({ trip_id: me.trip_id, kind: mode, recipients, ok: false });
     const auth = /Invalid login|Username and Password not accepted|535/i.test(msg);
     return json({ error: auth ? "O Gmail recusou a senha de app. Confira os segredos GMAIL_USER e GMAIL_APP_PASSWORD." : "Não deu para enviar o e-mail agora." }, 502);
   }
 
-  await db.from("unitrip_email_log").insert({ trip_id: me.trip_id, kind, recipients, ok: true });
+  await db.from("unitrip_email_log").insert({ trip_id: me.trip_id, kind: mode, recipients, ok: true });
   if (inviteIds.length) {
     const { data: rows } = await db.from("unitrip_invites").select("id, send_count").in("id", inviteIds);
     await Promise.all(

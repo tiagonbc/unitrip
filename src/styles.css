@@ -2837,6 +2837,34 @@ input[type="date"]::-webkit-date-and-time-value {
   vertical-align: -2px;
   color: var(--primary);
 }
+.join-admin {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.join-admin span {
+  color: var(--ink-2);
+}
+.join-admin .btn {
+  white-space: normal;
+  min-width: 0;
+}
+.join-admin .join-admin-ok {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  color: var(--ok);
+  font-weight: 500;
+}
+.join-admin .join-admin-ok svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
 .invite-mail {
   display: grid;
   gap: 10px;
