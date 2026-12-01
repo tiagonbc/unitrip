@@ -6,7 +6,7 @@ App de votação em família para escolher hotel de férias. Leia o [README.md](
 
 - Idioma: interface, comentários e documentos em pt-BR; identificadores de código em inglês.
 - Mobile-first: tudo é desenhado para 375 px de largura dentro de um container de no máximo 520 px. Teste no Browser pane com o preset mobile, nos dois temas (claro e escuro).
-- Estilos em `src/styles.css` com tokens em `:root` (areia, mar, coral, sol). Não espalhe cores soltas pelos componentes.
+- Estilos em `src/styles.css`, visual editorial. Tokens em `:root`: fundo alabastro (`--bg`), superfícies (`--surface*`), texto (`--ink*`), pinho para ações (`--primary`) e terracota só para notas e selos (`--accent`); `--coral` e `--sun` ficaram como apelidos do terracota. A paleta escura fica no bloco `prefers-color-scheme: dark`. Títulos em Newsreader (`--display`), o resto em Inter (`--font`). Não espalhe cores soltas pelos componentes.
 - Rotas por hash (`#/v/<slug>/...`) por causa do GitHub Pages; use `go()` e `back()` de `src/lib/router.ts`.
 
 ## Dados e segurança
