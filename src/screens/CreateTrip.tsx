@@ -42,6 +42,7 @@ export function CreateTrip() {
     <div className="page">
       <TopBar title="Nova votação" onBack={() => back("")} />
       <form className="form" onSubmit={submit}>
+        <h1 className="page-title page-title-lg">Para onde vai a família?</h1>
         <div className="form-intro">
           <Sparkles size={18} />
           <p>Conte para onde vocês vão. Depois é só colar os links dos hotéis que o UniTrip pesquisa o resto.</p>

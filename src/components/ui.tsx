@@ -134,6 +134,18 @@ export function ScoreRing({ score, size = 56, label = true }: { score: number | 
   );
 }
 
+/** "★ 8,7": nota UniTrip compacta, para cartões e listas. */
+export function ScoreStar({ score, label }: { score: number | null; label?: string }) {
+  if (score == null) return null;
+  return (
+    <span className="score-star" title={label ?? scoreLabel(score)}>
+      <Star size={13} fill="currentColor" strokeWidth={0} aria-hidden />
+      <span>{fmtDec(score)}</span>
+      <span className="sr-only">nota UniTrip</span>
+    </span>
+  );
+}
+
 export function Chip({ children, tone }: { children: ReactNode; tone?: "sea" | "sun" | "coral" | "plain" }) {
   return <span className={`chip chip-${tone ?? "plain"}`}>{children}</span>;
 }

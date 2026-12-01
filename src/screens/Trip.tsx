@@ -1,12 +1,33 @@
-import { BedDouble, CalendarDays, Mail, Crown, Heart, Lock, LockOpen, Map as MapIcon, MapPin, Pencil, Plus, Settings, Share2, Trophy, Users } from "lucide-react";
-import { useMemo, useState } from "react";
+import {
+  BedDouble,
+  Building2,
+  Crown,
+  Heart,
+  LayoutGrid,
+  List,
+  Lock,
+  LockOpen,
+  Luggage,
+  Mail,
+  Map as MapIcon,
+  MapPin,
+  Pencil,
+  Plus,
+  Settings,
+  Share2,
+  Star,
+  Trophy,
+  Umbrella,
+  type LucideIcon,
+} from "lucide-react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { HotelCard } from "../components/HotelCard";
 import { type MapMarker, MapView } from "../components/MapView";
-import { Avatar, AvatarStack, Empty, SafeImg, ScoreRing, Spinner, TopBar, useToast } from "../components/ui";
+import { Avatar, AvatarStack, Empty, SafeImg, ScoreStar, Spinner, useToast } from "../components/ui";
 import { OrganizerPanel } from "../components/OrganizerPanel";
 import { JoinSheet, PartySheet, ShareSheet, VoteSheet } from "../components/Voting";
 import { api } from "../lib/api";
-import { coverOf, fmtDateRange, fmtDistance, fmtKm, nearestBeach, nights, plural } from "../lib/format";
+import { beachText, coverOf, fmtDateRange, fmtKm, joinNames, nearestBeach, plural, shortPrice } from "../lib/format";
 import { go } from "../lib/router";
 import { organizerMailto, partyLabel } from "../lib/invite";
 import { adminLinkPending, setAdminLinkPending } from "../lib/store";
@@ -15,6 +36,14 @@ import type { Hotel, TripBundle } from "../lib/types";
 import type { TripState } from "../lib/useTrip";
 
 type Tab = "hoteis" | "mapa" | "resultado";
+type Sort = "ordem" | "votos" | "nota" | "praia";
+
+const SORTS: { key: Sort; label: string; Icon: LucideIcon }[] = [
+  { key: "ordem", label: "Todos", Icon: LayoutGrid },
+  { key: "votos", label: "Mais votados", Icon: Heart },
+  { key: "nota", label: "Melhor nota", Icon: Star },
+  { key: "praia", label: "Perto da praia", Icon: Umbrella },
+];
 
 export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
   const { bundle, token } = state;
@@ -24,15 +53,19 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
   const [linkPending, setLinkPending] = useState(() => (bundle ? adminLinkPending(bundle.trip.slug) : false));
   const [voteFor, setVoteFor] = useState<Hotel | null>(null);
   const [pendingVote, setPendingVote] = useState<Hotel | null>(null);
-  const [sort, setSort] = useState<"ordem" | "nota" | "votos">("ordem");
+  const [sort, setSort] = useState<Sort>("ordem");
 
   if (!bundle) return null;
   const { trip, hotels, participants, votes, me } = bundle;
   const slug = trip.slug;
   const isAdmin = !!me?.is_admin;
-  const dates = fmtDateRange(trip.start_date, trip.end_date);
-  const n = nights(trip.start_date, trip.end_date);
-  const cover = hotels.map(coverOf).find(Boolean);
+  const open = trip.status === "open";
+  const myVote = me ? votes.find((v) => v.participant_id === me.id) : undefined;
+
+  const voteCount = (id: string) => votes.filter((v) => v.hotel_id === id).length;
+  const maxVotes = Math.max(0, ...hotels.map((h) => voteCount(h.id)));
+  const leaders = maxVotes > 0 ? hotels.filter((h) => voteCount(h.id) === maxVotes) : [];
+  const leaderId = leaders.length === 1 ? leaders[0].id : null;
 
   const askVote = (h: Hotel) => {
     if (!token || !me) {
@@ -41,169 +74,15 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
     } else setVoteFor(h);
   };
 
-  const sorted = [...hotels].map((h, i) => ({ h, i }));
-  if (sort === "nota") sorted.sort((a, b) => (computeScore(b.h.data).total ?? -1) - (computeScore(a.h.data).total ?? -1));
-  if (sort === "votos") {
-    const c = (id: string) => votes.filter((v) => v.hotel_id === id).length;
-    sorted.sort((a, b) => c(b.h.id) - c(a.h.id));
-  }
+  const sorted = [...hotels];
+  if (sort === "nota") sorted.sort((a, b) => (computeScore(b.data).total ?? -1) - (computeScore(a.data).total ?? -1));
+  if (sort === "votos") sorted.sort((a, b) => voteCount(b.id) - voteCount(a.id));
+  if (sort === "praia") sorted.sort((a, b) => (nearestBeach(a)?.km ?? Infinity) - (nearestBeach(b)?.km ?? Infinity));
 
-  return (
-    <div className="page trip">
-      <div className="trip-hero">
-        {cover ? <SafeImg src={cover} alt="" className="trip-hero-img" eager /> : <div className="trip-hero-img trip-hero-fallback" />}
-        <div className="trip-hero-shade" />
-        <TopBar
-          transparent
-          onBack={() => go("")}
-          right={
-            <>
-              <button className="icon-btn on-photo" onClick={() => setShareOpen(true)} aria-label="Convidar">
-                <Share2 size={19} />
-              </button>
-              {isAdmin && (
-                <button className="icon-btn on-photo" onClick={() => go(`v/${slug}/ajustes`)} aria-label="Ajustes da votação">
-                  <Settings size={19} />
-                </button>
-              )}
-            </>
-          }
-        />
-        <div className="trip-hero-text">
-          <span className={`status ${trip.status === "open" ? "status-open" : "status-closed"}`}>
-            {trip.status === "open" ? <><LockOpen size={12} /> Votação aberta</> : <><Lock size={12} /> Votação encerrada</>}
-          </span>
-          <h1>{trip.title}</h1>
-          <div className="trip-facts">
-            {trip.destination && (
-              <span>
-                <MapPin size={14} /> {trip.destination}
-              </span>
-            )}
-            {dates && (
-              <span>
-                <CalendarDays size={14} /> {dates}
-                {n ? ` · ${plural(n, "noite", "noites")}` : ""}
-              </span>
-            )}
-          </div>
-          <button className="trip-people" onClick={() => setShareOpen(true)}>
-            <AvatarStack people={participants} max={6} size={28} />
-            <span>
-              {plural(participants.length, "participante", "participantes")} · {plural(votes.length, "voto", "votos")}
-            </span>
-          </button>
-        </div>
-      </div>
+  const voters = participants.filter((p) => votes.some((v) => v.participant_id === p.id));
 
-      <nav className="tabs" role="tablist">
-        {([
-          ["hoteis", "Hotéis", hotels.length],
-          ["mapa", "Mapa", null],
-          ["resultado", "Resultado", votes.length || null],
-        ] as const).map(([key, label, count]) => (
-          <button
-            key={key}
-            role="tab"
-            aria-selected={tab === key}
-            className={tab === key ? "on" : ""}
-            onClick={() => go(`v/${slug}${key === "hoteis" ? "" : `/${key}`}`, { replace: true })}
-          >
-            {label}
-            {count ? <span className="tab-count">{count}</span> : null}
-          </button>
-        ))}
-      </nav>
-
-      {!me && trip.status === "open" && hotels.length > 0 && (
-        <div className="banner">
-          <div>
-            <strong>Você ainda não está na votação</strong>
-            <span>Entre com nome e e-mail para votar.</span>
-          </div>
-          <button className="btn btn-primary" onClick={() => setJoinOpen(true)}>
-            Entrar
-          </button>
-        </div>
-      )}
-
-      {isAdmin && token && me && linkPending && (
-        <div className="banner banner-soft">
-          <div>
-            <strong>Guarde seu link de organizador</strong>
-            <span>Mande para o seu e-mail para não perder a votação.</span>
-          </div>
-          <a
-            className="btn btn-primary"
-            href={organizerMailto({ slug, token, email: me.email, title: trip.title })}
-            onClick={() => {
-              setAdminLinkPending(slug, false);
-              setLinkPending(false);
-            }}
-          >
-            <Mail size={16} /> Enviar
-          </a>
-        </div>
-      )}
-
-      {me && token && (!me.rooms || !me.people) && (
-        <div className="banner banner-soft">
-          <div>
-            <strong>Quantos quartos e pessoas?</strong>
-            <span>Ajuda quem organiza a fechar a reserva.</span>
-          </div>
-          <button className="btn btn-ghost" onClick={() => setPartyOpen(true)}>
-            <BedDouble size={16} /> Informar
-          </button>
-        </div>
-      )}
-
-      {tab === "hoteis" && (
-        <section className="section">
-          {hotels.length === 0 ? (
-            <Empty art="🏨" title="Nenhum hotel ainda">
-              {isAdmin ? (
-                <>
-                  <p>Cole o link do primeiro hotel e o UniTrip faz a pesquisa.</p>
-                  <button className="btn btn-primary btn-lg" onClick={() => go(`v/${slug}/adicionar`)}>
-                    <Plus size={18} /> Adicionar hotel
-                  </button>
-                </>
-              ) : (
-                <p>Quem criou a votação ainda vai adicionar as opções. Volte daqui a pouco!</p>
-              )}
-            </Empty>
-          ) : (
-            <>
-              {hotels.length > 1 && (
-                <div className="sortbar">
-                  <span>Ordenar</span>
-                  {(["ordem", "nota", "votos"] as const).map((s) => (
-                    <button key={s} className={sort === s ? "on" : ""} onClick={() => setSort(s)}>
-                      {s === "ordem" ? "Adicionados" : s === "nota" ? "Nota" : "Votos"}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="hotel-list">
-                {sorted.map(({ h, i }) => (
-                  <HotelCard key={h.id} hotel={h} index={i} bundle={bundle} onVote={askVote} />
-                ))}
-              </div>
-            </>
-          )}
-        </section>
-      )}
-
-      {tab === "mapa" && <MapTab bundle={bundle} />}
-      {tab === "resultado" && <ResultsTab state={state} onJoin={() => setJoinOpen(true)} onEditMe={() => setPartyOpen(true)} />}
-
-      {isAdmin && tab === "hoteis" && hotels.length > 0 && trip.status === "open" && (
-        <button className="fab" onClick={() => go(`v/${slug}/adicionar`)} aria-label="Adicionar hotel">
-          <Plus size={24} />
-        </button>
-      )}
-
+  const sheets = (
+    <>
       <JoinSheet
         open={joinOpen}
         onClose={() => {
@@ -245,19 +124,219 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
           }}
         />
       )}
+    </>
+  );
+
+  if (tab === "mapa") {
+    return (
+      <div className="page page-map">
+        <TripHeader bundle={bundle} onShare={() => setShareOpen(true)} floating />
+        <MapTab bundle={bundle} />
+        <BottomNav slug={slug} tab={tab} votes={votes.length} />
+        {sheets}
+      </div>
+    );
+  }
+
+  return (
+    <div className="page trip">
+      <TripHeader bundle={bundle} onShare={() => setShareOpen(true)}>
+        {tab === "hoteis" && hotels.length > 1 && (
+          <nav className="cat-tabs" aria-label="Ordenar hotéis">
+            {SORTS.map(({ key, label, Icon }) => (
+              <button key={key} className={sort === key ? "on" : ""} aria-pressed={sort === key} onClick={() => setSort(key)}>
+                <Icon size={24} strokeWidth={1.5} aria-hidden />
+                {label}
+              </button>
+            ))}
+          </nav>
+        )}
+      </TripHeader>
+
+      {!me && open && hotels.length > 0 && (
+        <div className="banner">
+          <div>
+            <strong>Você ainda não está na votação</strong>
+            <span>Entre com nome e e-mail para votar.</span>
+          </div>
+          <button className="btn btn-primary" onClick={() => setJoinOpen(true)}>
+            Entrar
+          </button>
+        </div>
+      )}
+
+      {isAdmin && token && me && linkPending && (
+        <div className="banner">
+          <div>
+            <strong>Guarde seu link de organizador</strong>
+            <span>Mande para o seu e-mail para não perder a votação.</span>
+          </div>
+          <a
+            className="btn btn-primary"
+            href={organizerMailto({ slug, token, email: me.email, title: trip.title })}
+            onClick={() => {
+              setAdminLinkPending(slug, false);
+              setLinkPending(false);
+            }}
+          >
+            <Mail size={16} /> Enviar
+          </a>
+        </div>
+      )}
+
+      {me && token && (!me.rooms || !me.people) && (
+        <div className="banner">
+          <div>
+            <strong>Quantos quartos e pessoas?</strong>
+            <span>Ajuda quem organiza a fechar a reserva.</span>
+          </div>
+          <button className="btn btn-outline" onClick={() => setPartyOpen(true)}>
+            <BedDouble size={16} /> Informar
+          </button>
+        </div>
+      )}
+
+      {tab === "hoteis" && (
+        <section className="section hotels">
+          {hotels.length === 0 ? (
+            <Empty art={<Building2 size={40} strokeWidth={1.25} />} title="Nenhum hotel ainda">
+              {isAdmin ? (
+                <>
+                  <p>Cole o link do primeiro hotel e o UniTrip faz a pesquisa.</p>
+                  <button className="btn btn-primary btn-lg" onClick={() => go(`v/${slug}/adicionar`)}>
+                    <Plus size={18} /> Adicionar hotel
+                  </button>
+                </>
+              ) : (
+                <p>Quem criou a votação ainda vai adicionar as opções. Volte daqui a pouco!</p>
+              )}
+            </Empty>
+          ) : (
+            <>
+              <div className="hotels-intro">
+                <div>
+                  <p className="overline">{open ? "Votação aberta" : "Votação encerrada"}</p>
+                  <h1 className="page-title">
+                    {plural(hotels.length, "hotel", "hotéis")} {open ? "na disputa" : "na votação"}
+                  </h1>
+                </div>
+                {isAdmin && open && (
+                  <button className="btn btn-outline btn-sm" onClick={() => go(`v/${slug}/adicionar`)}>
+                    <Plus size={16} /> Hotel
+                  </button>
+                )}
+              </div>
+              <button className="vote-progress" onClick={() => go(`v/${slug}/resultado`, { replace: true })}>
+                {voters.length > 0 && <AvatarStack people={voters} max={5} size={22} />}
+                <span>
+                  {votes.length} de {participants.length} {votes.length === 1 ? "já votou" : "já votaram"}
+                  {me && !myVote && open ? " · falta você" : ""}
+                </span>
+              </button>
+              <div className="hotel-list">
+                {sorted.map((h) => (
+                  <HotelCard key={h.id} hotel={h} bundle={bundle} leader={h.id === leaderId} onVote={askVote} />
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {tab === "resultado" && (
+        <ResultsTab
+          state={state}
+          onJoin={() => setJoinOpen(true)}
+          onEditMe={() => setPartyOpen(true)}
+          onShare={() => setShareOpen(true)}
+        />
+      )}
+
+      {tab === "hoteis" && hotels.length > 0 && (
+        <button className="float-pill" onClick={() => go(`v/${slug}/mapa`, { replace: true })}>
+          <MapIcon size={16} strokeWidth={1.75} aria-hidden /> Mapa
+        </button>
+      )}
+
+      <BottomNav slug={slug} tab={tab} votes={votes.length} />
+      {sheets}
     </div>
   );
 }
 
+/** Cabeçalho fixo: pílula com a viagem (toque para ver quem participa e convidar) e ajustes. */
+function TripHeader({
+  bundle,
+  onShare,
+  floating,
+  children,
+}: {
+  bundle: TripBundle;
+  onShare: () => void;
+  floating?: boolean;
+  children?: ReactNode;
+}) {
+  const { trip, hotels, participants, me } = bundle;
+  const dates = fmtDateRange(trip.start_date, trip.end_date)?.replace(/ \d{4}/g, "");
+  const meta = [dates, plural(participants.length, "pessoa", "pessoas"), plural(hotels.length, "hotel", "hotéis")].filter(Boolean).join(" · ");
+  return (
+    <header className={`trip-head ${floating ? "is-floating" : ""}`}>
+      <div className="trip-head-row">
+        <button className="trip-pill" onClick={onShare} aria-label={`${trip.title}. Ver participantes e convidar`}>
+          <MapPin size={20} strokeWidth={1.5} aria-hidden />
+          <span className="trip-pill-text">
+            <strong>{trip.title}</strong>
+            <small>{meta}</small>
+          </span>
+          <span className="trip-pill-icon" aria-hidden>
+            <Share2 size={16} strokeWidth={1.75} />
+          </span>
+        </button>
+        {me?.is_admin && (
+          <button className="round-btn" onClick={() => go(`v/${trip.slug}/ajustes`)} aria-label="Ajustes da votação">
+            <Settings size={19} strokeWidth={1.75} />
+          </button>
+        )}
+      </div>
+      {children}
+    </header>
+  );
+}
+
+function BottomNav({ slug, tab, votes }: { slug: string; tab: Tab; votes: number }) {
+  const items: { label: string; Icon: LucideIcon; to: string; on: boolean; count?: number }[] = [
+    { label: "Hotéis", Icon: Building2, to: `v/${slug}`, on: tab === "hoteis" || tab === "mapa" },
+    { label: "Resultado", Icon: Trophy, to: `v/${slug}/resultado`, on: tab === "resultado", count: votes },
+    { label: "Viagens", Icon: Luggage, to: "", on: false },
+  ];
+  return (
+    <nav className="bottom-nav" aria-label="Seções">
+      {items.map(({ label, Icon, to, on, count }) => (
+        <button key={label} className={on ? "on" : ""} aria-current={on ? "page" : undefined} onClick={() => go(to, to ? { replace: true } : undefined)}>
+          <span className="bottom-nav-icon">
+            <Icon size={22} strokeWidth={1.5} aria-hidden />
+            {count ? <span className="bottom-nav-count">{count}</span> : null}
+          </span>
+          {label}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
 function MapTab({ bundle }: { bundle: TripBundle }) {
-  const { trip, hotels } = bundle;
-  const [selected, setSelected] = useState<string | null>(hotels[0]?.id ?? null);
+  const { trip, hotels, votes } = bundle;
+  const located = hotels.filter((h) => h.data.lat != null && h.data.lng != null);
+  const [selected, setSelected] = useState<string | null>(located[0]?.id ?? null);
+  const cards = useRef<HTMLDivElement>(null);
+
   const markers = useMemo<MapMarker[]>(() => {
     const list: MapMarker[] = [];
     hotels.forEach((h, i) => {
-      if (h.data.lat != null && h.data.lng != null) {
-        list.push({ id: h.id, lat: h.data.lat, lng: h.data.lng, kind: "hotel", label: h.name, badge: String(i + 1), highlight: h.id === selected });
-      }
+      if (h.data.lat == null || h.data.lng == null) return;
+      const s = computeScore(h.data).total;
+      const pill = shortPrice(h.data.priceRange) ?? (s != null ? `★ ${fmtDec(s)}` : String(i + 1));
+      list.push({ id: h.id, lat: h.data.lat, lng: h.data.lng, kind: "hotel", label: h.name, pill, highlight: h.id === selected });
     });
     for (const p of trip.pois ?? []) list.push({ id: `poi:${p.name}`, lat: p.lat, lng: p.lng, kind: "trip", label: p.name });
     if (!list.length && trip.destination_lat != null && trip.destination_lng != null) {
@@ -266,40 +345,62 @@ function MapTab({ bundle }: { bundle: TripBundle }) {
     return list;
   }, [hotels, trip, selected]);
 
-  const h = hotels.find((x) => x.id === selected);
-  const idx = hotels.findIndex((x) => x.id === selected);
-  const beach = h ? nearestBeach(h) : null;
+  const pick = (id: string) => {
+    setSelected(id);
+    cards.current
+      ?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)
+      ?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  };
+
+  const missing = hotels.length - located.length;
 
   return (
-    <section className="section">
-      <MapView markers={markers} height={360} onMarkerClick={(id) => !id.includes(":") && id !== "dest" && setSelected(id)} />
-      <p className="map-legend">
-        <span className="pin-mini pin-hotel">1</span> hotéis · <span>⭐</span> lugares importantes da viagem
-      </p>
-      {h && (
-        <button className="map-card" onClick={() => go(`v/${trip.slug}/h/${h.id}`)}>
-          {coverOf(h) ? <SafeImg src={coverOf(h)!} alt="" className="map-card-img" /> : <span className="map-card-img">🏨</span>}
-          <span className="map-card-text">
-            <strong>
-              {idx + 1}. {h.name}
-            </strong>
-            {beach && <small>🏖️ {beach.name}: {fmtDistance(beach)}</small>}
-            {(trip.pois ?? []).slice(0, 3).map((p) => {
-              const near = h.data.nearby?.find((n) => n.kind === "trip" && n.name === p.name);
-              const km = near?.km ?? (h.data.lat != null ? haversine(h.data.lat, h.data.lng!, p.lat, p.lng) : null);
-              return km != null ? (
-                <small key={p.name}>
-                  ⭐ {p.name}: {fmtKm(km)}
-                  {near?.driveMin ? ` · ${near.driveMin} min de carro` : ""}
-                </small>
-              ) : null;
-            })}
-          </span>
-          <ScoreRing score={computeScore(h.data).total} size={44} />
-        </button>
+    <div className="map-screen">
+      <MapView
+        markers={markers}
+        height="100%"
+        wheelZoom
+        fitPadding={{ top: 96, bottom: 210, x: 48 }}
+        onMarkerClick={(id) => !id.includes(":") && id !== "dest" && pick(id)}
+      />
+      <button className="float-pill map-list-pill" onClick={() => go(`v/${trip.slug}`, { replace: true })}>
+        <List size={16} strokeWidth={1.75} aria-hidden /> Lista
+      </button>
+      {located.length > 0 ? (
+        <div className="map-cards" ref={cards}>
+          {located.map((h) => {
+            const s = computeScore(h.data).total;
+            const n = votes.filter((v) => v.hotel_id === h.id).length;
+            const cover = coverOf(h);
+            return (
+              <button
+                key={h.id}
+                data-id={h.id}
+                className={`map-card ${h.id === selected ? "on" : ""}`}
+                onClick={() => go(`v/${trip.slug}/h/${h.id}`)}
+                onFocus={() => setSelected(h.id)}
+              >
+                <span className="map-card-img">
+                  {cover ? <SafeImg src={cover} alt="" /> : <Building2 size={26} strokeWidth={1.25} aria-hidden />}
+                </span>
+                <span className="map-card-text">
+                  <strong>{h.name}</strong>
+                  <span className="map-card-line">
+                    <ScoreStar score={s} />
+                    <span>{beachText(h) ?? h.data.city ?? h.data.category}</span>
+                  </span>
+                  {h.data.priceRange && <span className="map-card-price">{h.data.priceRange}</span>}
+                  <span className="map-card-line">{n ? plural(n, "voto", "votos") : "Nenhum voto ainda"}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="map-note">Os hotéis ainda não têm localização no mapa.</p>
       )}
-      {hotels.some((x) => x.data.lat == null) && <p className="muted small">Alguns hotéis ainda não têm localização no mapa.</p>}
-    </section>
+      {missing > 0 && located.length > 0 && <p className="map-note map-note-top">{plural(missing, "hotel ainda sem", "hotéis ainda sem")} localização</p>}
+    </div>
   );
 }
 
@@ -313,12 +414,23 @@ function haversine(aLat: number, aLng: number, bLat: number, bLng: number) {
 
 export { haversine };
 
-function ResultsTab({ state, onJoin, onEditMe }: { state: TripState; onJoin: () => void; onEditMe: () => void }) {
+function ResultsTab({
+  state,
+  onJoin,
+  onEditMe,
+  onShare,
+}: {
+  state: TripState;
+  onJoin: () => void;
+  onEditMe: () => void;
+  onShare: () => void;
+}) {
   const toast = useToast();
   const bundle = state.bundle!;
   const { trip, hotels, participants, votes, me } = bundle;
   const [busy, setBusy] = useState(false);
   const isAdmin = !!me?.is_admin;
+  const open = trip.status === "open";
 
   const ranking = hotels
     .map((h) => ({ h, votes: votes.filter((v) => v.hotel_id === h.id), score: computeScore(h.data).total }))
@@ -328,6 +440,7 @@ function ResultsTab({ state, onJoin, onEditMe }: { state: TripState; onJoin: () 
   const tie = ranking.length > 1 && ranking[1].votes.length === leader?.votes.length && leader.votes.length > 0;
   const winner = hotels.find((h) => h.id === trip.winner_hotel_id) ?? null;
   const pending = participants.filter((p) => !votes.some((v) => v.participant_id === p.id));
+  const pct = participants.length ? Math.round((votes.length / participants.length) * 100) : 0;
 
   const setStatus = async (status: "open" | "closed") => {
     if (!state.token) return;
@@ -350,16 +463,29 @@ function ResultsTab({ state, onJoin, onEditMe }: { state: TripState; onJoin: () 
     }
   };
 
+  const head = (
+    <div className="results-head">
+      <h1 className="page-title page-title-lg">Resultado</h1>
+      <span className={`status-pill ${open ? "is-open" : ""}`}>
+        <span className="status-dot" aria-hidden />
+        {open ? "Votação aberta" : "Votação encerrada"}
+      </span>
+    </div>
+  );
+
   if (!hotels.length) {
     return (
-      <section className="section">
-        <Empty art="🗳️" title="Sem hotéis para votar ainda" />
+      <section className="section results">
+        {head}
+        <Empty art={<Trophy size={40} strokeWidth={1.25} />} title="Sem hotéis para votar ainda" />
       </section>
     );
   }
 
   return (
     <section className="section results">
+      {head}
+
       {winner && (
         <div className="winner">
           <div className="confetti" aria-hidden>
@@ -368,7 +494,7 @@ function ResultsTab({ state, onJoin, onEditMe }: { state: TripState; onJoin: () 
           {coverOf(winner) && <SafeImg src={coverOf(winner)!} alt="" className="winner-img" />}
           <div className="winner-text">
             <span>
-              <Trophy size={16} /> Hotel escolhido
+              <Trophy size={15} /> Hotel escolhido
             </span>
             <strong>{winner.name}</strong>
             <button className="btn btn-light" onClick={() => go(`v/${trip.slug}/h/${winner.id}`)}>
@@ -380,16 +506,26 @@ function ResultsTab({ state, onJoin, onEditMe }: { state: TripState; onJoin: () 
 
       <div className="progress-card">
         <div className="progress-top">
-          <Users size={18} />
           <strong>
             {votes.length} de {participants.length} votaram
           </strong>
+          <span className="muted">{pct}%</span>
         </div>
         <div className="progress-bar">
-          <span style={{ width: `${participants.length ? (votes.length / participants.length) * 100 : 0}%` }} />
+          <span style={{ width: `${pct}%` }} />
         </div>
-        {pending.length > 0 && <p className="muted small">Faltam: {pending.map((p) => p.name.split(" ")[0]).join(", ")}</p>}
-        {!me && trip.status === "open" && (
+        {pending.length > 0 && (
+          <div className="progress-pending">
+            <AvatarStack people={pending} max={4} size={24} />
+            <span>Faltam {joinNames(pending.map((p) => (p.id === me?.id ? "você" : p.name.split(" ")[0])))}</span>
+          </div>
+        )}
+        {pending.length > 0 && open && me && (
+          <button className="text-btn" onClick={onShare}>
+            Convidar quem falta
+          </button>
+        )}
+        {!me && open && (
           <button className="btn btn-primary btn-block" onClick={onJoin}>
             Entrar e votar
           </button>
@@ -398,24 +534,33 @@ function ResultsTab({ state, onJoin, onEditMe }: { state: TripState; onJoin: () 
 
       <h2 className="section-title">Ranking</h2>
       <ol className="ranking">
-        {ranking.map((r, i) => (
-          <li key={r.h.id} className={i === 0 && r.votes.length > 0 ? "lead" : ""}>
-            <button onClick={() => go(`v/${trip.slug}/h/${r.h.id}`)}>
-              <span className="rank-pos">{i === 0 && r.votes.length > 0 ? <Crown size={16} /> : i + 1}</span>
-              {coverOf(r.h) ? <SafeImg src={coverOf(r.h)!} alt="" className="rank-thumb" /> : <span className="rank-thumb">🏨</span>}
-              <span className="rank-main">
-                <strong>{r.h.name}</strong>
-                <span className="rank-bar">
-                  <span style={{ width: `${(r.votes.length / max) * 100}%` }} />
+        {ranking.map((r, i) => {
+          const lead = i === 0 && r.votes.length > 0 && !tie;
+          return (
+            <li key={r.h.id} className={lead ? "lead" : ""}>
+              <button onClick={() => go(`v/${trip.slug}/h/${r.h.id}`)}>
+                <span className="rank-pos">{lead ? <Crown size={18} strokeWidth={1.75} aria-label="1º lugar" /> : i + 1}</span>
+                {coverOf(r.h) ? (
+                  <SafeImg src={coverOf(r.h)!} alt="" className="rank-thumb" />
+                ) : (
+                  <span className="rank-thumb">
+                    <Building2 size={22} strokeWidth={1.25} aria-hidden />
+                  </span>
+                )}
+                <span className="rank-main">
+                  <strong>{r.h.name}</strong>
+                  <span className="rank-bar">
+                    <span style={{ width: `${(r.votes.length / max) * 100}%` }} />
+                  </span>
+                  <small>
+                    {plural(r.votes.length, "voto", "votos")}
+                    {r.score != null && ` · nota ${fmtDec(r.score)}`}
+                  </small>
                 </span>
-                <small>
-                  <Heart size={11} fill="currentColor" /> {plural(r.votes.length, "voto", "votos")}
-                  {r.score != null && ` · nota ${fmtDec(r.score)}`}
-                </small>
-              </span>
-            </button>
-          </li>
-        ))}
+              </button>
+            </li>
+          );
+        })}
       </ol>
 
       {isAdmin && state.token && <OrganizerPanel bundle={bundle} token={state.token} onChanged={() => void state.changed()} />}
@@ -437,7 +582,13 @@ function ResultsTab({ state, onJoin, onEditMe }: { state: TripState; onJoin: () 
                 </strong>
                 {isAdmin && p.email && <span className="muted small who-email">{p.email}</span>}
                 {party && <span className="who-party">{party}</span>}
-                {h ? <span>❤ {h.name}</span> : <span className="muted">ainda não votou</span>}
+                {h ? (
+                  <span className="who-vote">
+                    <Heart size={12} fill="currentColor" strokeWidth={0} aria-hidden /> {h.name}
+                  </span>
+                ) : (
+                  <span className="muted">Ainda não votou</span>
+                )}
                 {v?.comment && <q>{v.comment}</q>}
               </div>
               {p.id === me?.id && state.token && (
@@ -454,16 +605,18 @@ function ResultsTab({ state, onJoin, onEditMe }: { state: TripState; onJoin: () 
 
       {isAdmin && (
         <div className="admin-box">
-          {trip.status === "open" ? (
-            <button className="btn btn-dark btn-block btn-lg" disabled={busy || votes.length === 0} onClick={() => setStatus("closed")}>
+          {open ? (
+            <button className="btn btn-primary btn-block btn-lg" disabled={busy || votes.length === 0} onClick={() => setStatus("closed")}>
               {busy ? <Spinner /> : <Lock size={18} />} Encerrar votação e escolher o hotel
             </button>
           ) : (
-            <button className="btn btn-ghost btn-block" disabled={busy} onClick={() => setStatus("open")}>
+            <button className="btn btn-outline btn-block" disabled={busy} onClick={() => setStatus("open")}>
               {busy ? <Spinner /> : <LockOpen size={18} />} Reabrir votação
             </button>
           )}
-          {trip.status === "open" && votes.length === 0 && <p className="muted small">Espere pelo menos um voto para encerrar.</p>}
+          <p className="muted small center">
+            {open && votes.length === 0 ? "Espere pelo menos um voto para encerrar." : "Em caso de empate, vence a maior nota UniTrip."}
+          </p>
         </div>
       )}
     </section>
@@ -496,19 +649,14 @@ function Compare({ bundle }: { bundle: TripBundle }) {
   ];
   return (
     <>
-      <h2 className="section-title">
-        <MapIcon size={16} /> Comparar lado a lado
-      </h2>
+      <h2 className="section-title">Comparar lado a lado</h2>
       <div className="compare-wrap">
         <table className="compare">
           <thead>
             <tr>
               <th />
-              {hotels.map((h, i) => (
-                <th key={h.id}>
-                  <span className="pin-mini pin-hotel">{i + 1}</span>
-                  {h.name}
-                </th>
+              {hotels.map((h) => (
+                <th key={h.id}>{h.name}</th>
               ))}
             </tr>
           </thead>

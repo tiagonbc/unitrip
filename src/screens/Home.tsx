@@ -25,8 +25,8 @@ export function Home() {
             </linearGradient>
           </defs>
           <rect width="400" height="260" fill="url(#sky)" />
-          <circle cx="300" cy="92" r="42" fill="var(--sun)" opacity=".95" />
-          <circle cx="300" cy="92" r="62" fill="var(--sun)" opacity=".18" />
+          <circle cx="300" cy="92" r="42" fill="var(--hero-sun)" opacity=".95" />
+          <circle cx="300" cy="92" r="62" fill="var(--hero-sun)" opacity=".18" />
           <path d="M0 170 Q 50 152 100 168 T 200 166 T 300 170 T 400 164 V260 H0Z" fill="var(--sea-2)" />
           <path d="M0 190 Q 60 176 120 190 T 240 188 T 400 186 V260 H0Z" fill="var(--sea-1)" />
           <path d="M0 222 Q 80 206 170 220 T 400 214 V260 H0Z" fill="var(--sand)" />

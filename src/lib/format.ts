@@ -79,6 +79,25 @@ export function airport(h: Hotel): Nearby | null {
   return (h.data.nearby ?? []).find((n) => n.kind === "airport") ?? null;
 }
 
+/** "Pé na areia" ou "450 m da praia"; null sem praia por perto. */
+export function beachText(h: Hotel): string | null {
+  const b = nearestBeach(h);
+  if (!b) return null;
+  return b.km <= 0.2 ? "Pé na areia" : `${fmtKm(b.km)} da praia`;
+}
+
+/** "R$ 650 a R$ 900 por noite" → "R$ 650" (rótulo curto para o pino do mapa). */
+export function shortPrice(range: string | null | undefined): string | null {
+  const m = range?.match(/R\$\s*(\d[\d.]*(?:,\d{2})?)/);
+  return m ? `R$ ${m[1].replace(/,00$/, "")}` : null;
+}
+
+/** ["Ana", "Bruno", "você"] → "Ana, Bruno e você" */
+export function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
+}
+
 export function shareUrl(slug: string): string {
   return `${location.origin}${location.pathname}#/v/${slug}`;
 }

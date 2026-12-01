@@ -10,6 +10,7 @@ export function Gallery({
   rounded = true,
   overlay,
   onOpen,
+  showCount = true,
 }: {
   photos: Photo[];
   alt: string;
@@ -17,6 +18,8 @@ export function Gallery({
   rounded?: boolean;
   overlay?: React.ReactNode;
   onOpen?: (index: number) => void;
+  /** Contador "1 / 12" no canto; os cartões da lista mostram só os pontinhos. */
+  showCount?: boolean;
 }) {
   const [broken, setBroken] = useState<Set<string>>(new Set());
   const list = photos.filter((p) => !broken.has(p.url));
@@ -72,9 +75,11 @@ export function Gallery({
               <span key={p.url} className={i === Math.min(index, 7) ? "on" : ""} />
             ))}
           </div>
-          <span className="gallery-count">
-            {Math.min(index + 1, list.length)}/{list.length}
-          </span>
+          {showCount && (
+            <span className="gallery-count">
+              {Math.min(index + 1, list.length)} / {list.length}
+            </span>
+          )}
         </>
       )}
     </div>
