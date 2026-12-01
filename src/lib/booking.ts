@@ -155,7 +155,7 @@ export const fmtBRL = (n: number) => BRL.format(n);
 
 /** A cotação vale para as datas atuais da viagem? */
 export function quoteState(q: Quote | null | undefined, trip: Trip): "none" | "ok" | "other-dates" {
-  if (!q || (q.total == null && q.perNight == null)) return "none";
+  if (!q || (q.total == null && q.perNight == null && q.available !== false)) return "none";
   if (trip.start_date && trip.end_date && q.checkIn && q.checkOut && (q.checkIn !== trip.start_date || q.checkOut !== trip.end_date)) {
     return "other-dates";
   }
@@ -166,15 +166,17 @@ export function quoteState(q: Quote | null | undefined, trip: Trip): "none" | "o
 export function priceLabel(h: Hotel, trip: Trip): { main: string; sub: string | null; kind: "quote" | "estimate" | "none" } {
   const q = h.data.quote;
   const st = quoteState(q, trip);
+  if (st !== "none" && q && q.total == null && q.perNight == null) {
+    // O hotel (ou o site dele) disse que não tem vaga nessas datas.
+    return { main: "Sem vaga", sub: st === "other-dates" ? `para ${fmtDateRange(q.checkIn, q.checkOut)}` : "nas datas da viagem", kind: "quote" };
+  }
   if (st !== "none" && q) {
     const n = nights(q.checkIn ?? trip.start_date, q.checkOut ?? trip.end_date);
     const main = q.total != null ? fmtBRL(q.total) : `${fmtBRL(q.perNight!)}/noite`;
     const sub =
       st === "other-dates"
         ? `cotado para ${fmtDateRange(q.checkIn, q.checkOut)}`
-        : q.total != null && n
-          ? `${plural(n, "noite", "noites")}${q.includes ? ` · ${q.includes}` : ""}`
-          : q.includes;
+        : [q.total != null && n ? plural(n, "noite", "noites") : null, q.basis, q.includes].filter(Boolean).join(" · ") || null;
     return { main, sub, kind: "quote" };
   }
   if (h.data.priceRange) return { main: h.data.priceRange, sub: "estimativa sem data", kind: "estimate" };

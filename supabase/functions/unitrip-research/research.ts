@@ -104,6 +104,8 @@ export type Quote = {
   quotedAt: string | null;
   /** Condições: crianças, sinal, cancelamento, mínimo de noites... */
   note: string | null;
+  /** Para quem vale o valor, quando não é o grupo todo (ex.: "1 quarto, 2 adultos"). */
+  basis?: string | null;
 };
 
 export type BookingEngine = "omnibees" | "foco" | "site" | "whatsapp";

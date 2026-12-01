@@ -127,6 +127,7 @@ export function PriceBox({ hotel, bundle, token, onChanged }: { hotel: Hotel; bu
 }
 
 type Draft = {
+  basis: string;
   total: string;
   perNight: string;
   includes: string;
@@ -144,6 +145,7 @@ function toDraft(hotel: Hotel, bundle: TripBundle): Draft {
   const q = hotel.data.quote;
   const b = hotel.data.booking;
   return {
+    basis: q?.basis ?? "",
     total: moneyText(q?.total),
     perNight: moneyText(q?.perNight),
     includes: q?.includes ?? hotel.data.meals ?? "",
@@ -221,7 +223,7 @@ function QuoteSheet({
     const perNight = parseBRL(d.perNight) ?? perNightAuto;
     if (d.total && total == null) return toast("Valor total inválido", "error");
     if (d.perNight && parseBRL(d.perNight) == null) return toast("Valor por noite inválido", "error");
-    if (total == null && perNight == null) return toast("Informe o valor total ou o valor por noite", "error");
+    if (total == null && perNight == null && d.available !== "no") return toast("Informe o valor total ou o valor por noite", "error");
     if ((d.checkIn || d.checkOut) && !n) return toast("A saída precisa ser depois da entrada", "error");
     const phone = d.whatsapp.trim() ? cleanPhone(d.whatsapp) : null;
     if (d.whatsapp.trim() && !phone) return toast("WhatsApp inválido: use DDD e número", "error");
@@ -238,6 +240,7 @@ function QuoteSheet({
       source: d.source || null,
       quotedAt: d.quotedAt || today(),
       note: d.note.trim().slice(0, 400) || null,
+      basis: d.basis.trim().slice(0, 80) || null,
     };
     const prev = hotel.data.booking;
     const keepTemplate = prev?.template && prev.url === url;
@@ -292,6 +295,14 @@ function QuoteSheet({
             <input inputMode="decimal" value={d.perNight} onChange={(e) => set({ perNight: e.target.value })} placeholder={perNightAuto ? String(perNightAuto) : "1.460"} />
           </Field>
         </div>
+        <Field label="Para quem é o valor" hint="Deixe vazio se o valor é do grupo todo.">
+          <input value={d.basis} onChange={(e) => set({ basis: e.target.value })} list="unitrip-quote-basis" maxLength={80} placeholder="Grupo todo" />
+          <datalist id="unitrip-quote-basis">
+            <option value="1 quarto, 2 adultos" />
+            <option value="1 quarto, 4 pessoas" />
+            <option value="Por pessoa" />
+          </datalist>
+        </Field>
         <Field label="O que inclui">
           <input value={d.includes} onChange={(e) => set({ includes: e.target.value })} list="unitrip-quote-meals" maxLength={80} placeholder="Pensão completa" />
           <datalist id="unitrip-quote-meals">
