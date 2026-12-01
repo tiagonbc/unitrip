@@ -1204,6 +1204,28 @@ input[type="date"]::-webkit-date-and-time-value {
 .hc-voters .avatar {
   box-shadow: 0 0 0 2px var(--bg);
 }
+/* No escuro, foto e texto direto no fundo se misturam com o hotel seguinte:
+   cada hotel ganha um cartão próprio, com borda fina. */
+@media (prefers-color-scheme: dark) {
+  .hotel-list {
+    gap: 16px;
+  }
+  .hotel-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    padding: 8px 8px 16px;
+  }
+  .hotel-card .hc-media .gallery {
+    border-radius: 18px;
+  }
+  .hotel-card .hc-body {
+    padding: 12px 8px 0;
+  }
+  .hotel-card .hc-voters .avatar {
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+}
 .score-star {
   display: inline-flex;
   align-items: center;
