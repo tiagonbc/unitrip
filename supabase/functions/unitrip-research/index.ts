@@ -1,10 +1,12 @@
 // Edge Function: pesquisa de hotel do UniTrip.
 // POST { slug, token, url, name?, coords? } -> HotelData
-// Só quem criou a votação (participante admin) pode pesquisar. Com o segredo ANTHROPIC_API_KEY
-// configurado, a pesquisa também usa Claude com busca na web; sem ele, usa só a página e o mapa.
+// Só quem criou a votação (participante admin) pode pesquisar. Com o segredo GEMINI_API_KEY
+// (ou ANTHROPIC_API_KEY) configurado, a pesquisa também usa IA com busca na web; sem nenhum,
+// usa só a página e o mapa.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { type Poi, researchHotel } from "./research.ts";
+import { type AiContext, type AiResult, type Poi, researchHotel } from "./research.ts";
 import { aiResearch } from "./ai.ts";
+import { GEMINI_DEFAULT_MODEL, geminiResearch } from "./ai-gemini.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -63,9 +65,16 @@ Deno.serve(async (req) => {
     return json({ error: "Muitas pesquisas em pouco tempo. Espere alguns minutos e tente de novo." }, 429);
   }
 
-  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
-  const model = Deno.env.get("UNITRIP_MODEL") || "claude-opus-5-5";
-  const aiAllowed = !!apiKey && (tripAiDay ?? 0) < AI_PER_TRIP_PER_DAY && (globalAiDay ?? 0) < AI_GLOBAL_PER_DAY;
+  // Provedor de IA: Gemini se houver GEMINI_API_KEY; senão Claude se houver ANTHROPIC_API_KEY; senão nenhum.
+  const log = (m: string) => console.log(`[research ${slug}] ${m}`);
+  const geminiKey = Deno.env.get("GEMINI_API_KEY");
+  const anthropicKey = Deno.env.get("ANTHROPIC_API_KEY");
+  const runAi: ((ctx: AiContext) => Promise<{ result: AiResult; model: string } | null>) | null = geminiKey
+    ? (ctx) => geminiResearch(geminiKey, Deno.env.get("UNITRIP_GEMINI_MODEL") || GEMINI_DEFAULT_MODEL, ctx, { log })
+    : anthropicKey
+    ? (ctx) => aiResearch(anthropicKey, Deno.env.get("UNITRIP_MODEL") || "claude-opus-5-5", ctx)
+    : null;
+  const aiAllowed = !!runAi && (tripAiDay ?? 0) < AI_PER_TRIP_PER_DAY && (globalAiDay ?? 0) < AI_GLOBAL_PER_DAY;
 
   try {
     const data = await researchHotel({
@@ -76,11 +85,11 @@ Deno.serve(async (req) => {
       pois: Array.isArray(trip.pois) ? trip.pois : [],
       nameOverride: body.name ?? null,
       coords: body.coords && Number.isFinite(body.coords.lat) && Number.isFinite(body.coords.lng) ? body.coords : null,
-      ai: aiAllowed ? (ctx) => aiResearch(apiKey!, model, ctx) : null,
+      ai: aiAllowed ? runAi : null,
       enrich: false,
-      log: (m) => console.log(`[research ${slug}] ${m}`),
+      log,
     });
-    if (apiKey && !aiAllowed) {
+    if (runAi && !aiAllowed) {
       data.meta.warnings.push("O limite diário de pesquisas com IA foi atingido; esta pesquisa usou só a página e o mapa.");
     }
     await db.from("unitrip_research_log").insert({ trip_id: me.trip_id, url, ai_used: data.meta.aiUsed, ok: true });

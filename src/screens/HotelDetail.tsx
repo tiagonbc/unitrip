@@ -150,6 +150,7 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
               {d.rating.source ? ` · ${d.rating.source}` : ""}
             </Chip>
           )}
+          {d.meals && <Chip tone="coral">🍽 {d.meals}</Chip>}
           {d.priceRange && <Chip>{d.priceRange}</Chip>}
           {d.meta.aiUsed && (
             <Chip tone="plain">
@@ -159,6 +160,13 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
         </div>
         {!ownPhotos && photos.length > 0 && <p className="muted small">Sem fotos do hotel: mostrando fotos da região.</p>}
       </section>
+
+      {d.organizerNote && (
+        <section className="section card org-note">
+          <h2 className="section-title">Observação de quem organiza</h2>
+          <p>{d.organizerNote}</p>
+        </section>
+      )}
 
       {(d.summary || briefParas.length > 0) && (
         <section className="section card">

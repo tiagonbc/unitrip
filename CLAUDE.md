@@ -16,16 +16,23 @@ App de votação em família para escolher hotel de férias. Leia o [README.md](
 - Migrations novas vão em `supabase/migrations/` e são aplicadas com a ferramenta de migration do Supabase.
 - Dados vindos de sites e da IA são texto: renderize com React (nunca `dangerouslySetInnerHTML`) e passe links por `safeHref()`.
 
+## Convidados e e-mail
+
+- Participantes têm `rooms` e `people` (opcionais no banco, pedidos no app). Convites por e-mail ficam em `unitrip_invites`. Só o organizador recebe essa lista, em `get_trip.invites`.
+- E-mails saem pela Edge Function `unitrip-email` (Gmail SMTP 465 via nodemailer, segredos `GMAIL_USER`/`GMAIL_APP_PASSWORD`), com limites em `unitrip_email_log`.
+- Sem os segredos, a função responde 503 `{configured:false}`. Nesse caso o app usa `mailto:`; veja `src/lib/invite.ts`.
+- Conteúdo do organizador (título, mensagem, nomes) entra no HTML do e-mail sempre por `esc()`, e no assunto por `oneLine()`.
+
 ## Pesquisa de hotel
 
 - `supabase/functions/unitrip-research/research.ts` é compartilhado: roda na Edge Function (Deno) e no navegador (importado pelo app). Use só `fetch` e APIs padrão; nada de Deno/Node.
 - O servidor faz página + IA + geocodificação (`enrich: false`). O navegador faz `enrichLocation` (praias, aeroporto, fotos da região, OSRM), porque os servidores públicos do OpenStreetMap limitam IPs de servidores.
 - Respeite as políticas do OpenStreetMap: Nominatim no máximo 1 consulta por segundo (o helper `nominatim()` já espaça) e nunca como autocompletar; sugestões enquanto digita vêm do Photon.
-- A Edge Function deployada é uma cópia: depois de mudar `research.ts`, `ai.ts` ou `index.ts` em algo que o servidor usa, publique de novo (comando no README).
-- A IA usa `claude-opus-5-5` com web search/fetch e a ferramenta `submit_research` (strict). Só roda com o segredo `ANTHROPIC_API_KEY`; há limites diários em `index.ts`.
+- A Edge Function deployada é uma cópia: depois de mudar `research.ts`, `ai*.ts` ou `index.ts` em algo que o servidor usa, publique de novo (comando no README).
+- A IA é escolhida pelo segredo que existir na Edge Function: `GEMINI_API_KEY` (padrão do projeto) usa `ai-gemini.ts`. É REST `generateContent` com `gemini-3.8-flash`, Busca Google + URL context e saída JSON por schema. Se o plano ou o modelo recusar a busca ou o schema, ele tenta de novo sem eles. Em 503 ou falta de cota, passa para os modelos de reserva em `GEMINI_FALLBACK_MODELS`. Sem a chave do Gemini, `ANTHROPIC_API_KEY` usa `ai.ts` (Claude). Formato, regras e normalização ficam em `ai-shared.ts`. Há limites diários em `index.ts`.
 
 ## Comandos
 
 - `npm run typecheck` antes de encerrar qualquer tarefa.
 - `npm run dev` (porta 5180) ou o launch config `unitrip` no Browser pane.
-- `node supabase/functions/unitrip-research/dev-run.ts <url> "<destino>"` testa a pesquisa sem IA.
+- `node supabase/functions/unitrip-research/dev-run.ts <url> "<destino>"` testa a pesquisa sem IA. Com `GEMINI_API_KEY` no ambiente, testa também com o Gemini.

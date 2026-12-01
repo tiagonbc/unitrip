@@ -18,6 +18,15 @@ async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 
+/** Quantos quartos e quantas pessoas o participante leva (null = não informado). */
+export type Party = { rooms: number | null; people: number | null };
+
+export class EmailNotConfigured extends Error {
+  constructor() {
+    super("O envio automático de e-mail ainda não foi configurado.");
+  }
+}
+
 export type TripInput = {
   title: string;
   destination: string | null;
@@ -30,10 +39,13 @@ export type TripInput = {
 };
 
 export const api = {
-  getTrip: (slug: string, token: string | null) =>
-    rpc<TripBundle | null>("unitrip_get_trip", { p_slug: slug, p_token: token }),
+  getTrip: async (slug: string, token: string | null) => {
+    const b = await rpc<TripBundle | null>("unitrip_get_trip", { p_slug: slug, p_token: token });
+    if (b) b.invites = b.invites ?? [];
+    return b;
+  },
 
-  createTrip: (t: TripInput, name: string, email: string) =>
+  createTrip: (t: TripInput, name: string, email: string, party: Party = { rooms: null, people: null }) =>
     rpc<{ slug: string; token: string; participant_id: string }>("unitrip_create_trip", {
       p_title: t.title,
       p_destination: t.destination,
@@ -45,6 +57,8 @@ export const api = {
       p_pois: t.pois,
       p_name: name,
       p_email: email,
+      p_rooms: party.rooms,
+      p_people: party.people,
     }),
 
   updateTrip: (token: string, t: TripInput) =>
@@ -60,8 +74,43 @@ export const api = {
       p_pois: t.pois,
     }),
 
-  join: (slug: string, name: string, email: string) =>
-    rpc<{ token: string; participant_id: string }>("unitrip_join", { p_slug: slug, p_name: name, p_email: email }),
+  join: (slug: string, name: string, email: string, party: Party) =>
+    rpc<{ token: string; participant_id: string }>("unitrip_join", {
+      p_slug: slug,
+      p_name: name,
+      p_email: email,
+      p_rooms: party.rooms,
+      p_people: party.people,
+    }),
+
+  updateMe: (token: string, name: string, party: Party) =>
+    rpc("unitrip_update_me", { p_token: token, p_name: name, p_rooms: party.rooms, p_people: party.people }),
+
+  addInvites: (token: string, emails: string[]) =>
+    rpc<{ ids: string[]; invalid: string[] }>("unitrip_add_invites", { p_token: token, p_emails: emails }),
+
+  removeInvite: (token: string, id: string) => rpc("unitrip_remove_invite", { p_token: token, p_invite_id: id }),
+
+  /**
+   * Manda e-mail pelo servidor (Gmail). Se o envio ainda não foi configurado,
+   * lança EmailNotConfigured e a tela oferece o app de e-mail do celular.
+   */
+  async email(body: { slug: string; token: string; kind: "organizer_link" } | { slug: string; token: string; kind: "invites"; invite_ids: string[]; message?: string }) {
+    let res: Response;
+    try {
+      res = await fetch(`${URL}/functions/v1/unitrip-email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: KEY, Authorization: `Bearer ${KEY}` },
+        body: JSON.stringify(body),
+      });
+    } catch (e) {
+      throw new Error(friendly(e instanceof Error ? e.message : String(e)));
+    }
+    const json = (await res.json().catch(() => ({}))) as { ok?: boolean; sent?: number; error?: string; configured?: boolean };
+    if (json.configured === false) throw new EmailNotConfigured();
+    if (!res.ok || !json.ok) throw new Error(json.error ?? `O e-mail não foi enviado (erro ${res.status}).`);
+    return { sent: json.sent ?? 0 };
+  },
 
   vote: (token: string, hotelId: string, comment: string | null) =>
     rpc("unitrip_vote", { p_token: token, p_hotel_id: hotelId, p_comment: comment }),

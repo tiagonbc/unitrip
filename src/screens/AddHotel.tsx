@@ -434,6 +434,29 @@ function ReviewView(props: {
         <Field label="Preço (opcional)" hint="Ex.: R$ 1.200/noite com café">
           <input value={data.priceRange ?? ""} onChange={(e) => setData({ ...data, priceRange: e.target.value || null })} maxLength={80} />
         </Field>
+        <Field label="Alimentação (opcional)" hint="Ex.: Café da manhã, Pensão completa">
+          <input
+            value={data.meals ?? ""}
+            onChange={(e) => setData({ ...data, meals: e.target.value || null })}
+            maxLength={60}
+            list="unitrip-meals"
+          />
+          <datalist id="unitrip-meals">
+            <option value="Café da manhã" />
+            <option value="Meia pensão" />
+            <option value="Pensão completa" />
+            <option value="All inclusive" />
+            <option value="Sem refeições" />
+          </datalist>
+        </Field>
+        <Field label="Sua observação (opcional)" hint="Aparece para todos. Ex.: desconto de Black Friday, tem lagoa">
+          <textarea
+            rows={2}
+            value={data.organizerNote ?? ""}
+            onChange={(e) => setData({ ...data, organizerNote: e.target.value || null })}
+            maxLength={300}
+          />
+        </Field>
 
         <div className="sticky-cta two">
           <button type="button" className="btn btn-ghost" onClick={props.onRedo} disabled={props.saving}>

@@ -80,6 +80,7 @@ export function HotelCard({
               <Plane size={13} /> {air.driveMin ? `${air.driveMin} min` : fmtKm(air.km)}
             </Chip>
           )}
+          {d.meals && <Chip tone="coral">🍽 {d.meals}</Chip>}
           {d.priceRange && <Chip>{d.priceRange}</Chip>}
           {d.meta.aiUsed && (
             <Chip tone="plain">
@@ -88,6 +89,11 @@ export function HotelCard({
           )}
         </div>
         {d.summary && <p className="hc-summary">{d.summary}</p>}
+        {d.organizerNote && (
+          <p className="hc-note">
+            <strong>Organizador:</strong> {d.organizerNote}
+          </p>
+        )}
         <div className="hc-foot">
           <div className="hc-voters">
             {voters.length > 0 ? (

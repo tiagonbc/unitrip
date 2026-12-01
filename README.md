@@ -4,23 +4,48 @@ Votação em família para escolher o hotel das férias. Quem organiza cola os l
 
 ## Como usar
 
-1. Abra o app e toque em **Criar votação de hotel**. Informe nome da viagem, destino, datas e os lugares importantes (praia, parque, aeroporto…).
-2. Cole o link de cada hotel (site oficial, Booking, Decolar, TripAdvisor ou Google Maps). Confira a revisão: nome, fotos, posição no mapa, preço.
-3. Toque em **Convidar** e mande o link pelo WhatsApp. Cada pessoa entra com nome e e-mail e vota.
-4. Na aba **Resultado** você vê quem votou em quê, compara os hotéis lado a lado e encerra a votação.
+1. Abra o app e toque em **Criar votação de hotel**. Informe nome da viagem, destino, datas e os lugares importantes (praia, parque, aeroporto…). O **link de organizador** chega no seu e-mail.
+2. Cole o link de cada hotel (site oficial, Booking, Decolar, TripAdvisor ou Google Maps). Confira a revisão: nome, fotos, posição no mapa, preço, alimentação e sua observação.
+3. Toque em **Convidar**: edite a mensagem e mande pelo WhatsApp, ou digite os e-mails dos convidados para o app mandar o convite. Ninguém precisa criar conta: cada pessoa só informa nome, e-mail, quantos quartos e quantas pessoas, e vota.
+4. Na aba **Resultado**, o **Painel do organizador** mostra:
+   - quem votou em qual hotel, com e-mail, quartos e pessoas;
+   - os totais de pessoas e quartos;
+   - a situação de cada convidado.
+
+   Dali você lembra quem falta (e-mail ou WhatsApp), copia um resumo para o grupo e encerra a votação.
 
 Dicas:
 - Links do site oficial do hotel trazem mais fotos. Booking e Airbnb bloqueiam leitura automática: sem a pesquisa com IA, o app usa só o nome do link e o mapa.
-- Guarde o **link de organizador** (Ajustes) para administrar a votação em outro aparelho.
+- O **link de organizador** também fica em Ajustes, com o botão "Mandar para meu e-mail", para administrar a votação em outro aparelho.
 - Trocou de celular? Entre de novo com o mesmo e-mail e seu voto volta.
+
+## E-mails (Gmail)
+
+O app manda dois tipos de e-mail: o link de organizador, ao criar a votação, e os convites e lembretes para os convidados. Eles saem do Gmail configurado com o nome "UniTrip"; os convidados vão em cópia oculta, e a resposta vai para quem organiza.
+
+1. Na conta Google que vai enviar, ative a **verificação em 2 etapas**.
+2. Crie uma **senha de app** em https://myaccount.google.com/apppasswords (16 letras).
+3. No Supabase do projeto, vá em **Edge Functions → Secrets** e crie:
+   - `GMAIL_USER`: o endereço do Gmail;
+   - `GMAIL_APP_PASSWORD`: a senha de app, sem espaços.
+
+Sem esses segredos nada quebra: o app abre o e-mail do próprio celular com destinatários e mensagem prontos.
+
+Limites, para um link vazado não virar spam: 80 destinatários por votação por dia, 400 no total por dia e 5 reenvios do link de organizador por dia.
 
 ## Pesquisa com IA (opcional, recomendado)
 
-Com uma chave da API da Anthropic, a pesquisa usa Claude com busca na web: nota dos hóspedes, faixa de preço, fotos de várias fontes, briefing escrito, pontos fortes e de atenção e nota por categoria.
+Com uma chave do Gemini, a pesquisa usa a Busca Google e lê o link do hotel. Ela traz nota dos hóspedes, faixa de preço, fotos, briefing escrito, pontos fortes e de atenção e nota por categoria.
 
-1. Crie uma chave em https://console.anthropic.com (é paga por uso).
-2. No painel do Supabase do projeto, vá em **Edge Functions → Secrets** e crie o segredo `ANTHROPIC_API_KEY` com a chave.
-3. Opcional: `UNITRIP_MODEL` troca o modelo (padrão `claude-opus-5-5`).
+1. Crie uma chave em https://aistudio.google.com/apikey.
+2. No painel do Supabase do projeto, vá em **Edge Functions → Secrets** e crie o segredo `GEMINI_API_KEY` com a chave.
+3. Opcional: `UNITRIP_GEMINI_MODEL` troca o modelo (padrão `gemini-3.8-flash`).
+
+Plano grátis × pago:
+- **Plano grátis:** a Busca Google não está incluída. O app percebe a recusa e pesquisa só lendo o link do hotel, o que traz menos notas de hóspedes e preços. Quando o modelo principal está sobrecarregado ou sem cota, o app tenta modelos de reserva: `gemini-3.5-flash-lite`, `gemini-3.6-flash` e `gemini-2.5-flash-lite`.
+- **Plano pago:** com faturamento ativado no AI Studio, a busca entra. São 5.000 buscas grátis por mês e depois US$ 14 por mil. O modelo custa centavos por hotel.
+
+Alternativa: sem `GEMINI_API_KEY`, o segredo `ANTHROPIC_API_KEY` faz a pesquisa com Claude (`UNITRIP_MODEL`, padrão `claude-opus-5-5`).
 
 Limites embutidos para controlar custo: 30 pesquisas com IA por votação por dia e 120 no total por dia.
 
@@ -37,7 +62,7 @@ npm install
 npm run dev          # http://localhost:5180
 npm run typecheck
 npm run build
-node supabase/functions/unitrip-research/dev-run.ts <link-do-hotel> "Destino"   # testa a pesquisa sem IA
+node supabase/functions/unitrip-research/dev-run.ts <link-do-hotel> "Destino"   # testa a pesquisa (com IA se GEMINI_API_KEY estiver no ambiente)
 ```
 
 Publicar a Edge Function depois de mudar `supabase/functions/unitrip-research/`:

@@ -16,5 +16,10 @@
     "noFallthroughCasesInSwitch": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "supabase/functions/unitrip-research/research.ts"]
+  "include": [
+    "src",
+    "supabase/functions/unitrip-research/research.ts",
+    "supabase/functions/unitrip-research/ai-shared.ts",
+    "supabase/functions/unitrip-research/ai-gemini.ts"
+  ]
 }

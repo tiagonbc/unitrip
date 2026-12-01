@@ -56,17 +56,42 @@ export function forgetTrip(slug: string) {
 }
 
 const NAME_KEY = "unitrip:me";
-export function lastIdentity(): { name: string; email: string } {
+export type Identity = { name: string; email: string; rooms: number | null; people: number | null };
+
+export function lastIdentity(): Identity {
   try {
     const v = JSON.parse(localStorage.getItem(NAME_KEY) ?? "{}");
-    return { name: v.name ?? "", email: v.email ?? "" };
+    const n = (x: unknown) => (typeof x === "number" && x > 0 ? x : null);
+    return { name: v.name ?? "", email: v.email ?? "", rooms: n(v.rooms), people: n(v.people) };
   } catch {
-    return { name: "", email: "" };
+    return { name: "", email: "", rooms: null, people: null };
   }
 }
-export function saveIdentity(name: string, email: string) {
+export function saveIdentity(name: string, email: string, party?: { rooms: number | null; people: number | null }) {
   try {
-    localStorage.setItem(NAME_KEY, JSON.stringify({ name, email }));
+    const prev = lastIdentity();
+    localStorage.setItem(
+      NAME_KEY,
+      JSON.stringify({ name, email, rooms: party ? party.rooms : prev.rooms, people: party ? party.people : prev.people }),
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
+// Link de organizador ainda não enviado por e-mail (envio automático não configurado).
+const ADMIN_LINK_KEY = "unitrip:admin-link-pending";
+export function adminLinkPending(slug: string): boolean {
+  try {
+    return (JSON.parse(localStorage.getItem(ADMIN_LINK_KEY) ?? "[]") as string[]).includes(slug);
+  } catch {
+    return false;
+  }
+}
+export function setAdminLinkPending(slug: string, pending: boolean) {
+  try {
+    const list = (JSON.parse(localStorage.getItem(ADMIN_LINK_KEY) ?? "[]") as string[]).filter((s) => s !== slug);
+    localStorage.setItem(ADMIN_LINK_KEY, JSON.stringify(pending ? [...list, slug] : list));
   } catch {
     /* ignore */
   }

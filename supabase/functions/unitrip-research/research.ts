@@ -76,6 +76,9 @@ export type HotelData = {
   restaurantsWithin1km: number | null;
   sources: string[];
   meta: { aiUsed: boolean; model: string | null; researchedAt: string; warnings: string[]; briefingAuto?: boolean };
+  /** Preenchidos pelo organizador na revisão (não vêm da pesquisa). */
+  meals?: string | null;
+  organizerNote?: string | null;
 };
 
 /** O que a IA devolve (formato da ferramenta submit_research). */
@@ -380,7 +383,7 @@ export function absolutize(src: string, base: string): string | null {
   }
 }
 
-const IMG_BAD = /logo|icon|sprite|avatar|favicon|badge|pixel|spinner|loader|placeholder|blank|emoji|flag|payment|banner-ad|tracking|\/ads?\/|captcha|\.svg|\.gif|square(?:60|90|120|180)|staticmap|maps\.googleapis/i;
+const IMG_BAD = /logo|icon|sprite|avatar|favicon|badge|pixel|spinner|loader|placeholder|blank|dummy|emoji|flag|payment|banner-ad|tracking|\/ads?\/|captcha|\.svg|\.gif|square(?:60|90|120|180)|staticmap|maps\.googleapis|\/bt[-_]|btn[-_]|botao|button|\/selo|\/seta|arrow|\/themes\/[^/]+\/(?:img|images)\//i;
 const IMG_EXT = /\.(jpe?g|png|webp|avif)(\?|$)/i;
 
 function upgradeImage(u: string): string {

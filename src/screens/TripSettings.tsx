@@ -1,8 +1,8 @@
-import { Copy, KeyRound, Trash2 } from "lucide-react";
+import { Copy, KeyRound, Mail, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Avatar, Spinner, TopBar, useToast } from "../components/ui";
 import { api, type TripInput } from "../lib/api";
-import { shareUrl } from "../lib/format";
+import { organizerLink, organizerMailto, partyLabel, sendOrganizerLink } from "../lib/invite";
 import { back, go } from "../lib/router";
 import type { TripState } from "../lib/useTrip";
 import { TripFields } from "./TripForm";
@@ -22,13 +22,27 @@ export function TripSettings({ state }: { state: TripState }) {
     pois: trip.pois ?? [],
   });
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
 
   if (!me?.is_admin || !state.token) {
     go(`v/${trip.slug}`, { replace: true });
     return null;
   }
   const token = state.token;
-  const adminLink = `${shareUrl(trip.slug)}?k=${token}`;
+  const adminLink = organizerLink(trip.slug, token);
+
+  const emailLink = async () => {
+    setSending(true);
+    try {
+      const how = await sendOrganizerLink(trip.slug, token);
+      if (how === "sent") toast(`Link enviado para ${me.email}`);
+      else window.location.href = organizerMailto({ slug: trip.slug, token, email: me.email, title: trip.title });
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    } finally {
+      setSending(false);
+    }
+  };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,6 +95,7 @@ export function TripSettings({ state }: { state: TripState }) {
                   {p.is_admin && <span className="tag">organiza</span>}
                 </strong>
                 <span className="muted">{p.email}</span>
+                {partyLabel(p) && <span className="who-party">{partyLabel(p)}</span>}
               </div>
               {p.id !== me.id && (
                 <button className="icon-btn" aria-label={`Remover ${p.name}`} onClick={() => removePerson(p.id, p.name)}>
@@ -112,6 +127,10 @@ export function TripSettings({ state }: { state: TripState }) {
         >
           <Copy size={16} /> Copiar link de organizador
         </button>
+        <button className="btn btn-ghost btn-block" onClick={emailLink} disabled={sending}>
+          {sending ? <Spinner /> : <Mail size={16} />} Mandar para meu e-mail
+        </button>
+        <p className="muted small who-email">Vai para {me.email}</p>
       </section>
     </div>
   );

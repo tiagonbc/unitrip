@@ -33,6 +33,18 @@ export type Participant = {
   is_admin: boolean;
   created_at: string;
   email: string | null;
+  rooms: number | null;
+  people: number | null;
+};
+
+/** Convidado por e-mail (só o organizador recebe esta lista). */
+export type Invite = {
+  id: string;
+  email: string;
+  created_at: string;
+  last_sent_at: string | null;
+  send_count: number;
+  participant_id: string | null;
 };
 
 export type Vote = {
@@ -42,12 +54,14 @@ export type Vote = {
   updated_at: string;
 };
 
-export type Me = { id: string; name: string; email: string; is_admin: boolean };
+export type Me = { id: string; name: string; email: string; is_admin: boolean; rooms: number | null; people: number | null };
 
 export type TripBundle = {
   trip: Trip;
   hotels: Hotel[];
   participants: Participant[];
   votes: Vote[];
+  /** Vazio para quem não é organizador. */
+  invites: Invite[];
   me: Me | null;
 };

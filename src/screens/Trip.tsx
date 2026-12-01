@@ -1,12 +1,15 @@
-import { CalendarDays, Crown, Heart, Lock, LockOpen, Map as MapIcon, MapPin, Plus, Settings, Share2, Trophy, Users } from "lucide-react";
+import { BedDouble, CalendarDays, Mail, Crown, Heart, Lock, LockOpen, Map as MapIcon, MapPin, Pencil, Plus, Settings, Share2, Trophy, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { HotelCard } from "../components/HotelCard";
 import { type MapMarker, MapView } from "../components/MapView";
 import { Avatar, AvatarStack, Empty, SafeImg, ScoreRing, Spinner, TopBar, useToast } from "../components/ui";
-import { JoinSheet, ShareSheet, VoteSheet } from "../components/Voting";
+import { OrganizerPanel } from "../components/OrganizerPanel";
+import { JoinSheet, PartySheet, ShareSheet, VoteSheet } from "../components/Voting";
 import { api } from "../lib/api";
 import { coverOf, fmtDateRange, fmtDistance, fmtKm, nearestBeach, nights, plural } from "../lib/format";
 import { go } from "../lib/router";
+import { organizerMailto, partyLabel } from "../lib/invite";
+import { adminLinkPending, setAdminLinkPending } from "../lib/store";
 import { computeScore, fmtDec } from "../lib/score";
 import type { Hotel, TripBundle } from "../lib/types";
 import type { TripState } from "../lib/useTrip";
@@ -17,6 +20,8 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
   const { bundle, token } = state;
   const [joinOpen, setJoinOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [partyOpen, setPartyOpen] = useState(false);
+  const [linkPending, setLinkPending] = useState(() => (bundle ? adminLinkPending(bundle.trip.slug) : false));
   const [voteFor, setVoteFor] = useState<Hotel | null>(null);
   const [pendingVote, setPendingVote] = useState<Hotel | null>(null);
   const [sort, setSort] = useState<"ordem" | "nota" | "votos">("ordem");
@@ -122,6 +127,37 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
         </div>
       )}
 
+      {isAdmin && token && me && linkPending && (
+        <div className="banner banner-soft">
+          <div>
+            <strong>Guarde seu link de organizador</strong>
+            <span>Mande para o seu e-mail para não perder a votação.</span>
+          </div>
+          <a
+            className="btn btn-primary"
+            href={organizerMailto({ slug, token, email: me.email, title: trip.title })}
+            onClick={() => {
+              setAdminLinkPending(slug, false);
+              setLinkPending(false);
+            }}
+          >
+            <Mail size={16} /> Enviar
+          </a>
+        </div>
+      )}
+
+      {me && token && (!me.rooms || !me.people) && (
+        <div className="banner banner-soft">
+          <div>
+            <strong>Quantos quartos e pessoas?</strong>
+            <span>Ajuda quem organiza a fechar a reserva.</span>
+          </div>
+          <button className="btn btn-ghost" onClick={() => setPartyOpen(true)}>
+            <BedDouble size={16} /> Informar
+          </button>
+        </div>
+      )}
+
       {tab === "hoteis" && (
         <section className="section">
           {hotels.length === 0 ? (
@@ -160,7 +196,7 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
       )}
 
       {tab === "mapa" && <MapTab bundle={bundle} />}
-      {tab === "resultado" && <ResultsTab state={state} onJoin={() => setJoinOpen(true)} />}
+      {tab === "resultado" && <ResultsTab state={state} onJoin={() => setJoinOpen(true)} onEditMe={() => setPartyOpen(true)} />}
 
       {isAdmin && tab === "hoteis" && hotels.length > 0 && trip.status === "open" && (
         <button className="fab" onClick={() => go(`v/${slug}/adicionar`)} aria-label="Adicionar hotel">
@@ -196,7 +232,19 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
           }}
         />
       )}
-      <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} bundle={bundle} />
+      <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} bundle={bundle} token={token} onChanged={() => void state.changed()} />
+      {token && me && (
+        <PartySheet
+          open={partyOpen}
+          onClose={() => setPartyOpen(false)}
+          bundle={bundle}
+          token={token}
+          onDone={() => {
+            setPartyOpen(false);
+            void state.changed();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -265,7 +313,7 @@ function haversine(aLat: number, aLng: number, bLat: number, bLng: number) {
 
 export { haversine };
 
-function ResultsTab({ state, onJoin }: { state: TripState; onJoin: () => void }) {
+function ResultsTab({ state, onJoin, onEditMe }: { state: TripState; onJoin: () => void; onEditMe: () => void }) {
   const toast = useToast();
   const bundle = state.bundle!;
   const { trip, hotels, participants, votes, me } = bundle;
@@ -370,11 +418,14 @@ function ResultsTab({ state, onJoin }: { state: TripState; onJoin: () => void })
         ))}
       </ol>
 
+      {isAdmin && state.token && <OrganizerPanel bundle={bundle} token={state.token} onChanged={() => void state.changed()} />}
+
       <h2 className="section-title">Quem votou em quê</h2>
       <ul className="who">
         {participants.map((p) => {
           const v = votes.find((x) => x.participant_id === p.id);
           const h = v ? hotels.find((x) => x.id === v.hotel_id) : null;
+          const party = partyLabel(p);
           return (
             <li key={p.id}>
               <Avatar id={p.id} name={p.name} size={36} />
@@ -384,9 +435,16 @@ function ResultsTab({ state, onJoin }: { state: TripState; onJoin: () => void })
                   {p.id === me?.id && <em> (você)</em>}
                   {p.is_admin && <span className="tag">organiza</span>}
                 </strong>
+                {isAdmin && p.email && <span className="muted small who-email">{p.email}</span>}
+                {party && <span className="who-party">{party}</span>}
                 {h ? <span>❤ {h.name}</span> : <span className="muted">ainda não votou</span>}
                 {v?.comment && <q>{v.comment}</q>}
               </div>
+              {p.id === me?.id && state.token && (
+                <button className="icon-btn" aria-label="Editar meus dados" onClick={onEditMe}>
+                  <Pencil size={16} />
+                </button>
+              )}
             </li>
           );
         })}
@@ -432,6 +490,7 @@ function Compare({ bundle }: { bundle: TripBundle }) {
         return n?.driveMin ? `${fmtKm(n.km)} · ${n.driveMin}′` : fmtKm(haversine(h.data.lat, h.data.lng, p.lat, p.lng));
       },
     })),
+    { label: "Alimentação", get: (h) => h.data.meals ?? "–" },
     { label: "Preço", get: (h) => h.data.priceRange ?? "–" },
     { label: "Votos", get: (h) => String(bundle.votes.filter((v) => v.hotel_id === h.id).length) },
   ];
