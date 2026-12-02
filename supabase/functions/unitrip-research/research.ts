@@ -817,7 +817,9 @@ const GENERIC_WORDS = new Set([
 function nameTokens(s: string): string[] {
   return s
     .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+    // Tira os acentos (marcas que o NFD separa). \p{M} em vez da faixa de escapes Unicode:
+    // o deploy pelo MCP troca esses escapes pelo caractere.
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter((w) => w.length >= 4 && !GENERIC_WORDS.has(w));
