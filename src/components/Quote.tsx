@@ -67,7 +67,12 @@ export function PriceBox({ hotel, bundle, token, onChanged }: { hotel: Hotel; bu
         </div>
         {q && st !== "none" && (
           <ul className="quote-facts">
-            {q.total != null && q.perNight != null && <li>{fmtBRL(q.perNight)} por noite</li>}
+            {q.roomNight != null && q.total != null && (
+              <li>
+                Total informado para o grupo: {fmtBRL(q.total)}
+                {nights(q.checkIn, q.checkOut) ? ` (${plural(nights(q.checkIn, q.checkOut)!, "noite", "noites")})` : ""}
+              </li>
+            )}
             {q.available === true && <li className="quote-ok">O hotel confirmou vaga</li>}
             {q.available === false && <li className="quote-bad">O hotel disse que não tem vaga</li>}
             {q.note && <li>{q.note}</li>}
@@ -127,9 +132,9 @@ export function PriceBox({ hotel, bundle, token, onChanged }: { hotel: Hotel; bu
 }
 
 type Draft = {
+  roomNight: string;
   basis: string;
   total: string;
-  perNight: string;
   includes: string;
   checkIn: string;
   checkOut: string;
@@ -145,9 +150,9 @@ function toDraft(hotel: Hotel, bundle: TripBundle): Draft {
   const q = hotel.data.quote;
   const b = hotel.data.booking;
   return {
-    basis: q?.basis ?? "",
+    roomNight: moneyText(q?.roomNight),
+    basis: (q?.basis ?? "").replace(/^quarto( para)?\s*/i, ""),
     total: moneyText(q?.total),
-    perNight: moneyText(q?.perNight),
     includes: q?.includes ?? hotel.data.meals ?? "",
     checkIn: q?.checkIn ?? bundle.trip.start_date ?? "",
     checkOut: q?.checkOut ?? bundle.trip.end_date ?? "",
@@ -193,7 +198,7 @@ function QuoteSheet({
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }));
   const n = nights(d.checkIn || null, d.checkOut || null);
   const total = parseBRL(d.total);
-  const perNightAuto = total != null && n && !d.perNight ? Math.round(total / n) : null;
+  const roomNight = parseBRL(d.roomNight);
 
   const readWithAi = async () => {
     if (reply.trim().length < 10) return toast("Cole a resposta do hotel primeiro", "error");
@@ -202,8 +207,9 @@ function QuoteSheet({
       const r = await api.readQuote({ slug: bundle.trip.slug, token, text: reply.trim(), checkIn: bundle.trip.start_date, checkOut: bundle.trip.end_date });
       setD((x) => ({
         ...x,
+        roomNight: r.roomNight != null ? moneyText(r.roomNight) : x.roomNight,
+        basis: r.basis ?? x.basis,
         total: r.total != null ? moneyText(r.total) : x.total,
-        perNight: r.perNight != null ? moneyText(r.perNight) : x.perNight,
         includes: r.includes ?? x.includes,
         checkIn: r.checkIn ?? x.checkIn,
         checkOut: r.checkOut ?? x.checkOut,
@@ -220,10 +226,9 @@ function QuoteSheet({
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const perNight = parseBRL(d.perNight) ?? perNightAuto;
-    if (d.total && total == null) return toast("Valor total inválido", "error");
-    if (d.perNight && parseBRL(d.perNight) == null) return toast("Valor por noite inválido", "error");
-    if (total == null && perNight == null && d.available !== "no") return toast("Informe o valor total ou o valor por noite", "error");
+    if (d.roomNight && roomNight == null) return toast("Diária inválida", "error");
+    if (d.total && total == null) return toast("Total do grupo inválido", "error");
+    if (roomNight == null && d.available !== "no") return toast("Informe a diária de um quarto (ou marque que não tem vaga)", "error");
     if ((d.checkIn || d.checkOut) && !n) return toast("A saída precisa ser depois da entrada", "error");
     const phone = d.whatsapp.trim() ? cleanPhone(d.whatsapp) : null;
     if (d.whatsapp.trim() && !phone) return toast("WhatsApp inválido: use DDD e número", "error");
@@ -231,8 +236,9 @@ function QuoteSheet({
     if (d.bookingUrl.trim() && !url) return toast("O link de reservas precisa começar com https://", "error");
 
     const quote: Quote = {
+      roomNight,
       total,
-      perNight,
+      perNight: null,
       includes: d.includes.trim() || null,
       checkIn: d.checkIn || null,
       checkOut: d.checkOut || null,
@@ -240,7 +246,7 @@ function QuoteSheet({
       source: d.source || null,
       quotedAt: d.quotedAt || today(),
       note: d.note.trim().slice(0, 400) || null,
-      basis: d.basis.trim().slice(0, 80) || null,
+      basis: d.basis.trim().replace(/^quarto( para)?\s*/i, "").slice(0, 80) || null,
     };
     const prev = hotel.data.booking;
     const keepTemplate = prev?.template && prev.url === url;
@@ -281,27 +287,29 @@ function QuoteSheet({
     <Sheet open={open} onClose={onClose} title={`Cotação: ${hotel.name}`}>
       <form className="form compact" onSubmit={save}>
         <Field label="Resposta do hotel (opcional)" hint="Cole aqui a mensagem do hotel e a IA preenche os campos. Confira antes de salvar.">
-          <textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={4} maxLength={6000} placeholder="Ex.: Para 12 a 15/01, 2 quartos, pensão completa: R$ 4.380,00..." />
+          <textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={4} maxLength={6000} placeholder="Ex.: Diária do apartamento para casal R$ 595,00 com café da manhã..." />
         </Field>
         <button type="button" className="btn btn-outline btn-block" onClick={readWithAi} disabled={busy !== null || reply.trim().length < 10}>
           {busy === "ai" ? <Spinner /> : <Sparkles size={16} aria-hidden />} Ler a resposta com IA
         </button>
 
         <div className="grid-2">
-          <Field label="Valor total (R$)">
-            <input inputMode="decimal" value={d.total} onChange={(e) => set({ total: e.target.value })} placeholder="4.380" />
+          <Field label="Diária do quarto (R$)">
+            <input inputMode="decimal" value={d.roomNight} onChange={(e) => set({ roomNight: e.target.value })} placeholder="595" />
           </Field>
-          <Field label="Por noite (R$)" hint={perNightAuto ? `≈ ${fmtBRL(perNightAuto)}` : undefined}>
-            <input inputMode="decimal" value={d.perNight} onChange={(e) => set({ perNight: e.target.value })} placeholder={perNightAuto ? String(perNightAuto) : "1.460"} />
+          <Field label="Quarto para">
+            <input value={d.basis} onChange={(e) => set({ basis: e.target.value })} list="unitrip-quote-basis" maxLength={80} placeholder="2 adultos" />
+            <datalist id="unitrip-quote-basis">
+              <option value="2 adultos" />
+              <option value="2 adultos e 1 criança" />
+              <option value="2 adultos e 2 crianças" />
+              <option value="4 pessoas" />
+            </datalist>
           </Field>
         </div>
-        <Field label="Para quem é o valor" hint="Deixe vazio se o valor é do grupo todo.">
-          <input value={d.basis} onChange={(e) => set({ basis: e.target.value })} list="unitrip-quote-basis" maxLength={80} placeholder="Grupo todo" />
-          <datalist id="unitrip-quote-basis">
-            <option value="1 quarto, 2 adultos" />
-            <option value="1 quarto, 4 pessoas" />
-            <option value="Por pessoa" />
-          </datalist>
+        <p className="field-hint">O app mostra sempre a diária de um quarto, qualquer que seja o número de quartos do grupo.</p>
+        <Field label="Total do grupo (R$, opcional)" hint="Só se o hotel mandou o valor da estadia de todos os quartos.">
+          <input inputMode="decimal" value={d.total} onChange={(e) => set({ total: e.target.value })} placeholder="13.540" />
         </Field>
         <Field label="O que inclui">
           <input value={d.includes} onChange={(e) => set({ includes: e.target.value })} list="unitrip-quote-meals" maxLength={80} placeholder="Pensão completa" />

@@ -49,7 +49,8 @@ App de votação em família para escolher hotel de férias. Leia o [README.md](
 ## Datas, preço e disponibilidade
 
 - As datas da viagem (entrada e saída) são obrigatórias no app (`datesError` em `TripForm.tsx`); o banco só garante a ordem e no máximo 60 noites.
-- Preço e vaga nunca vêm da IA. `HotelData.quote` é a cotação registrada pelo organizador (total, por noite, o que inclui, datas cotadas, vaga, origem, condições). Se as datas da viagem mudarem, o app marca a cotação como de outras datas.
+- Preço e vaga nunca vêm da IA. `HotelData.quote` é a cotação registrada pelo organizador (diária do quarto, ocupação do quarto, total do grupo opcional, o que inclui, datas cotadas, vaga, origem, condições).
+- O preço mostrado é sempre a diária de UM quarto (`quote.roomNight`, com `basis` = ocupação, ex.: "2 adultos"), qualquer que seja o número de quartos do grupo. O total do grupo só aparece como informação extra no detalhe. Se as datas da viagem mudarem, o app marca a cotação como de outras datas.
 - `HotelData.booking` diz onde ver preço e vaga: `engine`, `url`, `template` (endereço com marcadores `{checkin_iso}`, `{adults_per_room}` etc., preenchidos por `fillTemplate` em `src/lib/booking.ts`) e `whatsapp`. Não chame APIs internas dos motores de reserva: o app só abre o link público para a pessoa ver no navegador dela.
 - A IA só lê a resposta do hotel colada pelo organizador (`mode: "quote"` na Edge Function `unitrip-research`, `ai-quote.ts`), e o organizador confere antes de salvar.
 

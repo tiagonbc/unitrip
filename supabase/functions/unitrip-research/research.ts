@@ -88,9 +88,11 @@ export type HotelData = {
 export type QuoteSource = "site" | "whatsapp" | "telefone" | "email" | "planilha" | "outro";
 
 export type Quote = {
-  /** Valor total da estadia para o grupo, em R$. */
+  /** Diária de UM quarto, em R$: é o preço que o app mostra, qualquer que seja o número de quartos. */
+  roomNight?: number | null;
+  /** Total que o hotel informou para o grupo todo, em R$ (opcional, só informação extra). */
   total: number | null;
-  /** Valor por noite, em R$ (o total dividido pelas noites, se o hotel não disser). */
+  /** Antigo: valor por noite do grupo. Cotações novas usam roomNight. */
   perNight: number | null;
   /** O que está incluído (café da manhã, pensão completa...). */
   includes: string | null;
@@ -104,7 +106,7 @@ export type Quote = {
   quotedAt: string | null;
   /** Condições: crianças, sinal, cancelamento, mínimo de noites... */
   note: string | null;
-  /** Para quem vale o valor, quando não é o grupo todo (ex.: "1 quarto, 2 adultos"). */
+  /** Ocupação do quarto dessa diária (ex.: "2 adultos", "2 adultos e 1 criança"). */
   basis?: string | null;
 };
 

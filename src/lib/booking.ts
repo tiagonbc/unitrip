@@ -153,33 +153,44 @@ export function hotelWhatsappUrl(phone: string, text: string): string | null {
 const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 export const fmtBRL = (n: number) => BRL.format(n);
 
+const hasValue = (q: Quote) => q.roomNight != null || q.total != null || q.perNight != null;
+
 /** A cotação vale para as datas atuais da viagem? */
 export function quoteState(q: Quote | null | undefined, trip: Trip): "none" | "ok" | "other-dates" {
-  if (!q || (q.total == null && q.perNight == null && q.available !== false)) return "none";
+  if (!q || (!hasValue(q) && q.available !== false)) return "none";
   if (trip.start_date && trip.end_date && q.checkIn && q.checkOut && (q.checkIn !== trip.start_date || q.checkOut !== trip.end_date)) {
     return "other-dates";
   }
   return "ok";
 }
 
-/** Rótulo curto do preço: cotação (total) > cotação (noite) > faixa de preço da pesquisa/planilha. */
+/** "quarto para 2 adultos" (ou "por quarto" se a ocupação não foi dita). */
+export const roomBasis = (q: Quote) => (q.basis ? `quarto para ${q.basis.replace(/^quarto( para)?\s*/i, "")}` : "por quarto");
+
+/**
+ * Rótulo do preço: sempre a DIÁRIA DE UM QUARTO, qualquer que seja o número de quartos do grupo.
+ * Cotação com diária > cotação antiga (valor por noite do grupo) > faixa de preço da pesquisa/planilha.
+ */
 export function priceLabel(h: Hotel, trip: Trip): { main: string; sub: string | null; kind: "quote" | "estimate" | "none" } {
   const q = h.data.quote;
   const st = quoteState(q, trip);
-  if (st !== "none" && q && q.total == null && q.perNight == null) {
+  if (st !== "none" && q && !hasValue(q)) {
     // O hotel (ou o site dele) disse que não tem vaga nessas datas.
     return { main: "Sem vaga", sub: st === "other-dates" ? `para ${fmtDateRange(q.checkIn, q.checkOut)}` : "nas datas da viagem", kind: "quote" };
   }
   if (st !== "none" && q) {
+    const other = st === "other-dates" ? `cotado para ${fmtDateRange(q.checkIn, q.checkOut)}` : null;
+    if (q.roomNight != null) {
+      return { main: `${fmtBRL(q.roomNight)}/diária`, sub: other ?? ([roomBasis(q), q.includes].filter(Boolean).join(" · ") || null), kind: "quote" };
+    }
+    // Cotação antiga, sem a diária do quarto: mostra o valor do grupo, avisando.
     const n = nights(q.checkIn ?? trip.start_date, q.checkOut ?? trip.end_date);
-    const main = q.total != null ? fmtBRL(q.total) : `${fmtBRL(q.perNight!)}/noite`;
-    const sub =
-      st === "other-dates"
-        ? `cotado para ${fmtDateRange(q.checkIn, q.checkOut)}`
-        : [q.total != null && n ? plural(n, "noite", "noites") : null, q.basis, q.includes].filter(Boolean).join(" · ") || null;
-    return { main, sub, kind: "quote" };
+    const main = q.perNight != null ? `${fmtBRL(q.perNight)}/noite` : fmtBRL(q.total!);
+    return { main, sub: other ?? `grupo todo${q.perNight == null && n ? `, ${plural(n, "noite", "noites")}` : ""}`, kind: "quote" };
   }
-  if (h.data.priceRange) return { main: h.data.priceRange, sub: "estimativa sem data", kind: "estimate" };
+  if (h.data.priceRange) {
+    return { main: h.data.priceRange.replace(/\/\s*noite/gi, "/diária"), sub: "estimativa sem data", kind: "estimate" };
+  }
   return { main: "Sem cotação", sub: null, kind: "none" };
 }
 

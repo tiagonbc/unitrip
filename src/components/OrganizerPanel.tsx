@@ -196,7 +196,7 @@ export function OrganizerPanel({ bundle, token, onChanged }: { bundle: TripBundl
               <span>
                 <strong>{h.name}</strong>
                 <span className={`org-status ${st === "ok" ? "org-ok" : st === "other-dates" ? "org-warn" : "org-muted"}`}>
-                  {st === "ok" ? [price.main, h.data.quote?.basis].filter(Boolean).join(" · ") : st === "other-dates" ? "cotação de outras datas" : price.kind === "estimate" ? `sem cotação (estimativa ${price.main})` : "sem cotação"}
+                  {st === "ok" ? [price.main, price.sub].filter(Boolean).join(" · ") : st === "other-dates" ? "cotação de outras datas" : price.kind === "estimate" ? `sem cotação (estimativa ${price.main})` : "sem cotação"}
                 </span>
               </span>
               <ChevronRight size={16} aria-hidden />

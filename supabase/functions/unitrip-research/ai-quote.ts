@@ -12,10 +12,11 @@ const nullable = (type: string, description?: string) => ({ type: [type, "null"]
 export const QUOTE_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["total", "per_night", "includes", "check_in", "check_out", "available", "note"],
+  required: ["room_night", "room_for", "total", "includes", "check_in", "check_out", "available", "note"],
   properties: {
-    total: nullable("number", "Valor total da estadia para todo o grupo, em reais, se o texto disser"),
-    per_night: nullable("number", "Valor por noite para todo o grupo, em reais, se o texto disser"),
+    room_night: nullable("number", "Diária de UM quarto em reais (valor de um quarto por noite)"),
+    room_for: nullable("string", "Ocupação do quarto dessa diária, ex.: 2 adultos; 2 adultos e 1 criança"),
+    total: nullable("number", "Valor total da estadia de todo o grupo em reais, só se o texto disser"),
     includes: nullable("string", "O que está incluído: Café da manhã, Meia pensão, Pensão completa, All inclusive"),
     check_in: nullable("string", "Data de entrada cotada, AAAA-MM-DD"),
     check_out: nullable("string", "Data de saída cotada, AAAA-MM-DD"),
@@ -26,10 +27,12 @@ export const QUOTE_SCHEMA = {
 
 export const QUOTE_RULES = `Você organiza a resposta de um hotel a um pedido de cotação de uma família.
 Regras:
-- Use só o que está escrito no texto. Nunca invente nem estime valores. Se não estiver escrito, use null.
-- total: o valor total da estadia para todo o grupo. Se o texto só der o valor por noite, deixe total null e preencha per_night.
+- Use só o que está escrito no texto. Nunca invente nem estime valores (a única conta permitida é dividir o valor de um quarto pelo número de noites). Se não estiver escrito, use null.
+- room_night: a diária de UM quarto (um quarto, uma noite). Se o texto der o valor de um quarto para a estadia inteira, divida pelo número de noites. Se houver quartos de tipos diferentes, use o quarto mais comum do pedido (em geral o de 2 adultos) e cite os outros em note. Se o texto só der o total do grupo, use null.
+- room_for: quem ocupa o quarto dessa diária (ex.: "2 adultos", "2 adultos e 1 criança").
+- total: só o valor total da estadia de todo o grupo, se o texto disser; senão null.
 - Valores em reais como número (R$ 4.380,00 -> 4380).
-- Se houver mais de uma opção (ex.: café da manhã ou pensão completa), use a mais completa em total/includes e resuma as outras em note.
+- Se houver mais de uma opção (ex.: café da manhã ou pensão completa), use a mais completa em room_night/includes e resuma as outras em note.
 - Datas no formato AAAA-MM-DD. Se o texto não disser o ano, use o ano das datas da viagem informadas.
 - note: até 300 caracteres, em português, direto.`;
 
@@ -54,8 +57,10 @@ const isoDate = (v: unknown): string | null => (typeof v === "string" && /^\d{4}
 export function normalizeQuote(raw: unknown): Partial<Quote> {
   const r = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   return {
+    roomNight: num(r.room_night),
+    basis: str(r.room_for, 80),
     total: num(r.total),
-    perNight: num(r.per_night),
+    perNight: null,
     includes: str(r.includes, 80),
     checkIn: isoDate(r.check_in),
     checkOut: isoDate(r.check_out),

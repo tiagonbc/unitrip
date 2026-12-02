@@ -362,7 +362,7 @@ function MapTab({ bundle }: { bundle: TripBundle }) {
       const s = computeScore(h.data).total;
       const q = h.data.quote;
       const pill =
-        (q?.total != null ? shortBRL(q.total) : q?.perNight != null ? shortBRL(q.perNight) : shortPrice(h.data.priceRange)) ??
+        (q?.roomNight != null ? shortBRL(q.roomNight) : shortPrice(h.data.priceRange)) ??
         (s != null ? `★ ${fmtDec(s)}` : String(i + 1));
       list.push({ id: h.id, lat: h.data.lat, lng: h.data.lng, kind: "hotel", label: h.name, pill, highlight: h.id === selected });
     });
