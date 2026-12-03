@@ -81,7 +81,12 @@ export function PriceBox({ hotel, bundle, token, onChanged }: { hotel: Hotel; bu
             </li>
           </ul>
         )}
-        {st === "other-dates" && <p className="quote-warn">As datas da viagem mudaram depois desta cotação. Peça de novo.</p>}
+        {st === "other-dates" && q && (
+          // Pode ser que as datas da viagem mudaram ou que o hotel só vendeu outro período (ex.: mínimo de diárias).
+          <p className="quote-warn">
+            Esta cotação é de {fmtDateRange(q.checkIn, q.checkOut)}, não das datas da viagem ({dates}). Confira o motivo acima ou peça de novo.
+          </p>
+        )}
         {price.kind === "estimate" && <p className="muted small">Valor de referência, sem as datas da viagem. Confirme com o hotel.</p>}
       </div>
 
