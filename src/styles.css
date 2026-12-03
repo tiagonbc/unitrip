@@ -3291,3 +3291,11 @@ input[type="date"]::-webkit-date-and-time-value {
   color: var(--ink-3);
 }
 
+
+/* Vaga para o grupo todo (ex.: 9 quartos) */
+.hc-group { margin: 6px 0 0; font-size: 13px; font-weight: 600 }
+.hc-group-ok, .quote-group-ok { color: var(--ok) }
+.hc-group-bad, .hc-group-warn, .quote-group-bad, .quote-group-warn { color: var(--accent-ink) }
+.quote-group { margin: 10px 0 0; font-size: 14px; font-weight: 600; display: grid; gap: 2px }
+.quote-group span { font-weight: 400; color: var(--ink-2) }
+.quote-group small { font-weight: 400; font-size: 12px; color: var(--ink-3) }

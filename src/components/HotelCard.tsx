@@ -4,7 +4,7 @@ import { go } from "../lib/router";
 import { computeScore, fmtDec, scoreLabel } from "../lib/score";
 import type { Hotel, Participant, TripBundle } from "../lib/types";
 import { Gallery } from "./Gallery";
-import { priceLabel } from "../lib/booking";
+import { groupCheckLabel, priceLabel } from "../lib/booking";
 import { AvatarStack, ScoreStar } from "./ui";
 
 /** Cartão editorial: foto 4:3, coração para votar e três linhas de texto direto no fundo. */
@@ -22,6 +22,7 @@ export function HotelCard({
 }) {
   const d = hotel.data;
   const price = priceLabel(hotel, bundle.trip);
+  const group = groupCheckLabel(d.quote?.group);
   const score = computeScore(d);
   const hotelVotes = bundle.votes.filter((v) => v.hotel_id === hotel.id);
   // Voto secreto: só o organizador recebe quem votou; os outros veem só a contagem.
@@ -95,6 +96,7 @@ export function HotelCard({
         </div>
         {place && <p className="hc-place">{place}</p>}
         {facts.length > 0 && <p className="hc-facts">{facts.join(" · ")}</p>}
+        {group && <p className={`hc-group hc-group-${group.tone}`}>{group.text}</p>}
         {d.organizerNote && (
           <p className="hc-note">
             <strong>Quem organiza:</strong> {d.organizerNote}

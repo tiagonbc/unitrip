@@ -2,7 +2,7 @@
 // com as datas e a ocupação dos quartos, e a mensagem de pedido de cotação para o WhatsApp do hotel.
 // Nada aqui adivinha preço: quem diz o preço é o site do hotel (o visitante vê) ou o próprio hotel.
 import { fmtDateRange, joinNames, nights, plural, safeHref } from "./format";
-import type { Booking, Hotel, Quote, Room, Trip, TripGroup } from "./types";
+import type { Booking, GroupCheck, Hotel, Quote, Room, Trip, TripGroup } from "./types";
 
 /** Ocupação de um quarto, sem nomes. */
 export type Occupancy = { adults: number; ages: number[] };
@@ -195,6 +195,16 @@ export function priceLabel(h: Hotel, trip: Trip): { main: string; sub: string | 
     return { main: h.data.priceRange.replace(/\/\s*noite/gi, "/diária"), sub: "estimativa sem data", kind: "estimate" };
   }
   return { main: "Sem cotação", sub: null, kind: "none" };
+}
+
+/** "Tem vaga para os 9 quartos" e o tom (ok, bad, warn) da verificação de vaga para o grupo todo. */
+export function groupCheckLabel(g: GroupCheck | null | undefined): { text: string; tone: "ok" | "bad" | "warn" } | null {
+  if (!g || !g.rooms) return null;
+  const n = plural(g.rooms, "quarto", "quartos");
+  if (g.status === "yes") return { text: `Tem vaga para os ${n}`, tone: "ok" };
+  if (g.status === "no") return { text: `Sem vaga para os ${n}`, tone: "bad" };
+  if (g.status === "partial") return { text: `Vaga para os ${n} com ressalvas`, tone: "warn" };
+  return { text: `Vaga para os ${n}: perguntar ao hotel`, tone: "warn" };
 }
 
 export const ENGINE_LABEL: Record<string, string> = {

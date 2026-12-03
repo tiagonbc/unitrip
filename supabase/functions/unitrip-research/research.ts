@@ -108,6 +108,16 @@ export type Quote = {
   note: string | null;
   /** Ocupação do quarto dessa diária (ex.: "2 adultos", "2 adultos e 1 criança"). */
   basis?: string | null;
+  /** Vaga para o grupo todo nas datas, conferida no site de reservas ou com o hotel. */
+  group?: GroupCheck | null;
+};
+
+/** yes: cabem todos os quartos; partial: só parte; no: não cabem; unknown: o site não mostra (perguntar ao hotel). */
+export type GroupCheck = {
+  status: "yes" | "no" | "partial" | "unknown";
+  rooms: number;
+  note: string | null;
+  checkedAt: string | null;
 };
 
 export type BookingEngine = "omnibees" | "foco" | "site" | "whatsapp";

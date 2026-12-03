@@ -8,6 +8,7 @@ import {
   cleanPhone,
   dateBR,
   fmtBRL,
+  groupCheckLabel,
   groupLabel,
   hotelWhatsappUrl,
   priceLabel,
@@ -50,6 +51,7 @@ export function PriceBox({ hotel, bundle, token, onChanged }: { hotel: Hotel; bu
   const q = hotel.data.quote;
   const st = quoteState(q, trip);
   const price = priceLabel(hotel, trip);
+  const gc = groupCheckLabel(q?.group);
   const avail = availabilityUrl(hotel.data.booking, trip, rooms);
   const wa = hotel.data.booking?.whatsapp
     ? hotelWhatsappUrl(hotel.data.booking.whatsapp, quoteRequestText({ trip, hotelName: hotel.name, rooms, meals: hotel.data.meals }))
@@ -65,6 +67,13 @@ export function PriceBox({ hotel, bundle, token, onChanged }: { hotel: Hotel; bu
           <strong>{price.main}</strong>
           {price.sub && <span>{price.sub}</span>}
         </div>
+        {gc && (
+          <p className={`quote-group quote-group-${gc.tone}`}>
+            {gc.text}
+            {q?.group?.note && <span>{q.group.note}</span>}
+            {q?.group?.checkedAt && <small>Conferido em {dateBR(q.group.checkedAt)}</small>}
+          </p>
+        )}
         {q && st !== "none" && (
           <ul className="quote-facts">
             {q.roomNight != null && q.total != null && (
@@ -252,6 +261,8 @@ function QuoteSheet({
       quotedAt: d.quotedAt || today(),
       note: d.note.trim().slice(0, 400) || null,
       basis: d.basis.trim().replace(/^quarto( para)?\s*/i, "").slice(0, 80) || null,
+      // A verificação de vaga para o grupo todo não está no formulário: fica como estava.
+      group: hotel.data.quote?.group ?? null,
     };
     const prev = hotel.data.booking;
     const keepTemplate = prev?.template && prev.url === url;
