@@ -55,6 +55,8 @@ export type Participant = {
   has_guests: boolean;
   /** Nomes por quarto: só para o organizador e para a própria pessoa. */
   guests: Room[] | null;
+  /** Já votou (todo mundo vê; em quem, só o organizador). */
+  voted?: boolean;
 };
 
 /** Convidado por e-mail (só o organizador recebe esta lista). */
@@ -68,7 +70,8 @@ export type Invite = {
 };
 
 export type Vote = {
-  participant_id: string;
+  /** Voto secreto: null para quem não organiza, menos no próprio voto. */
+  participant_id: string | null;
   hotel_id: string;
   comment: string | null;
   updated_at: string;

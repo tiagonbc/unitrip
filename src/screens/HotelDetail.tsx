@@ -450,11 +450,22 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
             <p className="muted">Ninguém votou neste ainda.</p>
           ) : (
             <ul className="vote-cards">
-              {hotelVotes.map((v) => {
+              {hotelVotes.map((v, i) => {
                 const p = bundle.participants.find((x) => x.id === v.participant_id);
-                if (!p) return null;
+                if (!p) {
+                  // Voto secreto: para quem não organiza, os votos dos outros vêm sem nome.
+                  if (!v.comment) return null;
+                  return (
+                    <li key={`anon-${i}`}>
+                      <div>
+                        <strong>Comentário de quem votou</strong>
+                        <q>{v.comment}</q>
+                      </div>
+                    </li>
+                  );
+                }
                 return (
-                  <li key={v.participant_id}>
+                  <li key={p.id}>
                     <Avatar id={p.id} name={p.name} size={36} />
                     <div>
                       <strong>
@@ -467,6 +478,9 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
                 );
               })}
             </ul>
+          )}
+          {!isAdmin && hotelVotes.length > 0 && (
+            <p className="muted small">O voto é secreto: só quem organiza vê quem votou em cada hotel.</p>
           )}
         </section>
 

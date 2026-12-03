@@ -23,10 +23,12 @@ export function HotelCard({
   const d = hotel.data;
   const price = priceLabel(hotel, bundle.trip);
   const score = computeScore(d);
-  const voters = bundle.votes
-    .filter((v) => v.hotel_id === hotel.id)
+  const hotelVotes = bundle.votes.filter((v) => v.hotel_id === hotel.id);
+  // Voto secreto: só o organizador recebe quem votou; os outros veem só a contagem.
+  const voters = hotelVotes
     .map((v) => bundle.participants.find((p) => p.id === v.participant_id))
     .filter((p): p is Participant => !!p);
+  const showVoters = !!bundle.me?.is_admin && voters.length > 0;
   const mine = !!bundle.me && bundle.votes.some((v) => v.participant_id === bundle.me!.id && v.hotel_id === hotel.id);
   const winner = bundle.trip.winner_hotel_id === hotel.id;
   const open = bundle.trip.status === "open";
@@ -108,10 +110,10 @@ export function HotelCard({
             <span className="hc-price hc-price-none">Sem cotação</span>
           )}
           <span className="hc-voters">
-            {voters.length > 0 ? (
+            {hotelVotes.length > 0 ? (
               <>
-                <AvatarStack people={voters} max={3} size={20} />
-                {plural(voters.length, "voto", "votos")}
+                {showVoters && <AvatarStack people={voters} max={3} size={20} />}
+                {plural(hotelVotes.length, "voto", "votos")}
               </>
             ) : (
               "Nenhum voto ainda"

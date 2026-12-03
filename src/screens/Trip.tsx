@@ -82,7 +82,8 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
   if (sort === "votos") sorted.sort((a, b) => voteCount(b.id) - voteCount(a.id));
   if (sort === "praia") sorted.sort((a, b) => (nearestBeach(a)?.km ?? Infinity) - (nearestBeach(b)?.km ?? Infinity));
 
-  const voters = participants.filter((p) => votes.some((v) => v.participant_id === p.id));
+  // Quem já votou vem em `voted` (o voto é secreto: participant_id só chega para o organizador).
+  const voters = participants.filter((p) => p.voted || votes.some((v) => v.participant_id === p.id));
 
   const sheets = (
     <>
@@ -467,7 +468,7 @@ function ResultsTab({
   const leader = ranking[0];
   const tie = ranking.length > 1 && ranking[1].votes.length === leader?.votes.length && leader.votes.length > 0;
   const winner = hotels.find((h) => h.id === trip.winner_hotel_id) ?? null;
-  const pending = participants.filter((p) => !votes.some((v) => v.participant_id === p.id));
+  const pending = participants.filter((p) => !p.voted && !votes.some((v) => v.participant_id === p.id));
   const pct = participants.length ? Math.round((votes.length / participants.length) * 100) : 0;
 
   const setStatus = async (status: "open" | "closed") => {
@@ -593,7 +594,8 @@ function ResultsTab({
 
       {isAdmin && state.token && <OrganizerPanel bundle={bundle} token={state.token} onChanged={() => void state.changed()} />}
 
-      <h2 className="section-title">Quem votou em quê</h2>
+      <h2 className="section-title">{isAdmin ? "Quem votou em quê" : "Quem já votou"}</h2>
+      {!isAdmin && <p className="muted small">O voto é secreto: só quem organiza vê em quem cada pessoa votou.</p>}
       <ul className="who">
         {participants.map((p) => {
           const v = votes.find((x) => x.participant_id === p.id);
@@ -613,6 +615,10 @@ function ResultsTab({
                 {h ? (
                   <span className="who-vote">
                     <Heart size={12} fill="currentColor" strokeWidth={0} aria-hidden /> {h.name}
+                  </span>
+                ) : p.voted ? (
+                  <span className="who-vote">
+                    <Heart size={12} fill="currentColor" strokeWidth={0} aria-hidden /> Já votou
                   </span>
                 ) : (
                   <span className="muted">Ainda não votou</span>
