@@ -68,8 +68,8 @@ export function dateBR(iso: string): string {
  * - por quarto (Omnibees): {adults_per_room} (2,2), {children_per_room} (1,0), {child_ages_per_room} (8,- ; idades
  *   do mesmo quarto separadas por ";", quarto sem criança "-");
  * - Foco: {foco_rooms} (2-8!2 = quarto 1 com 2 adultos e criança de 8, quarto 2 com 2 adultos);
- * - só o primeiro quarto (sites que buscam uma unidade por vez): {room1_adults_12plus}, {room1_children_0_5},
- *   {room1_children_6_11}.
+ * - só o primeiro quarto (sites que buscam uma unidade por vez): {room1_adults}, {room1_child_ages} (8,5),
+ *   {room1_adults_12plus}, {room1_children_0_5}, {room1_children_6_11}.
  */
 export function fillTemplate(tpl: string, trip: Pick<Trip, "start_date" | "end_date">, rooms: Occupancy[]): string | null {
   if (!trip.start_date || !trip.end_date) return null;
@@ -91,6 +91,8 @@ export function fillTemplate(tpl: string, trip: Pick<Trip, "start_date" | "end_d
     children_per_room: r.map((x) => x.ages.length).join(","),
     child_ages_per_room: r.map((x) => (x.ages.length ? x.ages.join(";") : "-")).join(","),
     foco_rooms: r.map((x) => [String(x.adults), ...x.ages.map(String)].join("-")).join("!"),
+    room1_adults: String(r[0].adults),
+    room1_child_ages: r[0].ages.join(","),
     room1_adults_12plus: String(r[0].adults + r[0].ages.filter((a) => a >= 12).length),
     room1_children_0_5: String(r[0].ages.filter((a) => a <= 5).length),
     room1_children_6_11: String(r[0].ages.filter((a) => a >= 6 && a <= 11).length),
