@@ -431,12 +431,14 @@ export function absolutize(src: string, base: string): string | null {
 const IMG_BAD = /logo|icon|sprite|avatar|favicon|badge|pixel|spinner|loader|placeholder|blank|dummy|emoji|flag|payment|banner-ad|tracking|\/ads?\/|captcha|\.svg|\.gif|square(?:60|90|120|180)|staticmap|maps\.googleapis|\/bt[-_]|btn[-_]|botao|button|\/selo|\/seta|arrow|\/themes\/[^/]+\/(?:img|images)\//i;
 const IMG_EXT = /\.(jpe?g|png|webp|avif)(\?|$)/i;
 /** Fundos, texturas, panfletos de promoção e fotos de pessoas (depoimentos) não são fotos do hotel. */
-const IMG_BAD_2 = /\/bg[-_]|[-_]bg\d*[-_.]|background|subheader|section[-_]?bg|textur|click2call|promo|flyer|panfleto|cupom|black[-_]?friday|reveillon|carnaval|\/pets?\.(?:png|jpe?g|webp)|depoiment|testimon|review|avaliac|perfil|profile|author|autor|team|equipe|parceir|partner|certificat|tripadvisor|qrcode|qr[-_]code/i;
+const IMG_BAD_2 = /\/bg[-_]|[-_]bg\d*[-_.]|background|subheader|section[-_]?bg|textur|click2call|promo|flyer|panfleto|cupom|black[-_]?friday|reveillon|carnaval|\/pets?\.(?:png|jpe?g|webp)|depoiment|testimon|review|avaliac|perfil|profile|author|autor|team|equipe|parceir|partner|certificat|tripadvisor|qrcode|qr[-_]code|pop[-_+ ]?up|transparent|colaborador|mascote|app[-_]screen|pacote|(?:janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)[-_+ ]?20\d\d/i;
 /** Seção de depoimentos/avaliações: as imagens ali costumam ser de hóspedes, não do hotel. */
 const TESTIMONIAL_CTX = /depoiment|testimon|o que dizem|dizem nossos|nossos clientes|reviews?\b|avalia[çc][õo]es/i;
 
 /** Mesma foto em tamanhos diferentes (-1920w, -640w, -300x200, -hash) vira uma só. */
 export function imageKey(u: string): string {
+  const wix = u.match(WIX_MEDIA);
+  if (wix) return wix[1].toLowerCase().replace(/\.(jpe?g|png|webp)$/, "");
   const clean = u.replace(/[?#].*$/, "");
   let file = clean.split("/").pop() ?? clean;
   try {
@@ -527,9 +529,45 @@ export function mergeSitePhotos(home: string[], inner: string[]): string[] {
     .slice(0, 30);
 }
 
+/**
+ * Maior candidato de um srcset. Não dá para cortar em toda vírgula: a URL pode ter vírgulas
+ * (Wix: .../v1/fill/w_126,h_95,.../foto.jpg 1x). Como na especificação, a URL vai até o primeiro espaço.
+ */
+export function srcsetBest(srcset: string): string | null {
+  let best: string | null = null;
+  let bestW = -1;
+  let i = 0;
+  while (i < srcset.length) {
+    while (i < srcset.length && /[\s,]/.test(srcset[i])) i++;
+    let j = i;
+    while (j < srcset.length && !/\s/.test(srcset[j])) j++;
+    let url = srcset.slice(i, j);
+    let desc = "";
+    if (/,$/.test(url)) url = url.replace(/,+$/, "");
+    else {
+      const k = srcset.indexOf(",", j);
+      desc = srcset.slice(j, k < 0 ? srcset.length : k).trim();
+      j = k < 0 ? srcset.length : k + 1;
+    }
+    i = j;
+    const w = desc ? parseFloat(desc) || 1 : 1;
+    if (url && w > bestW) {
+      bestW = w;
+      best = url;
+    }
+  }
+  return best;
+}
+
+/** Arquivo de uma imagem do Wix (6ca607_...~mv2.jpg), em qualquer tamanho. */
+const WIX_MEDIA = /^https?:\/\/static\.wixstatic\.com\/media\/([^/?#]+\.(?:jpe?g|png|webp))/i;
+
 function upgradeImage(u: string): string {
   // Booking: troca miniaturas pela versão grande.
   if (/bstatic\.com/.test(u)) return u.replace(/\/(max|square)\d+(x\d+)?\//, "/max1024x768/");
+  // Wix: miniatura (às vezes borrada) ou original enorme viram uma versão de até 1600 px.
+  const wix = u.match(WIX_MEDIA);
+  if (wix) return `https://static.wixstatic.com/media/${wix[1]}/v1/fit/w_1600,h_1600,q_85/${wix[1]}`;
   // WordPress: miniatura pequena (ex.: -150x150.jpg) vira a foto original.
   const wp = u.match(/(\/wp-content\/uploads\/.+)-(\d{2,4})x(\d{2,4})(\.(?:jpe?g|png|webp))(\?.*)?$/i);
   if (wp && Number(wp[2]) < 500 && Number(wp[3]) < 500) return u.replace(`-${wp[2]}x${wp[3]}${wp[4]}`, wp[4]);
@@ -592,7 +630,7 @@ export function extractFromHtml(html: string, baseUrl: string): Extracted {
       collectNodes(JSON.parse(raw), nodes);
     } catch {
       try {
-        collectNodes(JSON.parse(raw.replace(/[\u0000-\u001f]+/g, " ")), nodes);
+        collectNodes(JSON.parse(raw.replace(/[\x00-\x1f]+/g, " ")), nodes);
       } catch { /* ignore */ }
     }
   }
@@ -658,18 +696,7 @@ export function extractFromHtml(html: string, baseUrl: string): Extracted {
     const h = num(a.height);
     if ((w != null && w < 240) || (h != null && h < 160)) continue;
     const srcset = a["data-srcset"] || a.srcset;
-    let best: string | null = null;
-    if (srcset) {
-      let bestW = -1;
-      for (const part of srcset.split(",")) {
-        const [u, d] = part.trim().split(/\s+/);
-        const ww = d ? parseFloat(d) : 1;
-        if (u && ww > bestW) {
-          bestW = ww;
-          best = u;
-        }
-      }
-    }
+    const best = srcset ? srcsetBest(srcset) : null;
     const src = best || a["data-src"] || a["data-lazy-src"] || a["data-original"] || a["data-url"] || a.src;
     if (src) {
       tagImages.push(src);
