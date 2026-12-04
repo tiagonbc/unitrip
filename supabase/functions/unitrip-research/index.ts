@@ -3,12 +3,13 @@
 // POST { slug, token, mode: "quote", text, checkIn?, checkOut? } -> { quote } (a IA lê a resposta do hotel)
 // Só quem criou a votação (participante admin) pode pesquisar. Com o segredo GEMINI_API_KEY
 // (ou ANTHROPIC_API_KEY) configurado, a pesquisa também usa IA com busca na web; sem nenhum,
-// usa só a página e o mapa.
+// usa só a página e o mapa. Fotos com link que expira são copiadas para o bucket unitrip-photos.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { type AiContext, type AiResult, type Poi, researchHotel } from "./research.ts";
 import { aiQuote, aiResearch } from "./ai.ts";
 import { GEMINI_DEFAULT_MODEL, geminiResearch } from "./ai-gemini.ts";
 import { geminiQuote } from "./ai-quote.ts";
+import { PHOTO_BUCKET, rehostEphemeralPhotos } from "./rehost.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -132,6 +133,22 @@ Deno.serve(async (req) => {
     });
     if (runAi && !aiAllowed) {
       data.meta.warnings.push("O limite diário de pesquisas com IA foi atingido; esta pesquisa usou só a página e o mapa.");
+    }
+    // Sites como o Google Sites dão links de foto que expiram em poucas horas: guarda uma cópia.
+    const rehost = await rehostEphemeralPhotos(data.photos, async (path, bytes, contentType) => {
+      const { error } = await db.storage.from(PHOTO_BUCKET).upload(path, bytes, { contentType, upsert: true, cacheControl: "31536000" });
+      if (error) {
+        log(`upload ${path}: ${error.message}`);
+        return null;
+      }
+      return db.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
+    });
+    if (rehost.copied || rehost.failed) log(`rehost copied=${rehost.copied} failed=${rehost.failed}`);
+    data.photos = rehost.photos;
+    if (rehost.failed) {
+      data.meta.warnings.push(
+        `${rehost.failed === 1 ? "1 foto do site ficou" : `${rehost.failed} fotos do site ficaram`} de fora: os links expiram e não deu para guardar uma cópia. Use "Refazer" para tentar de novo.`,
+      );
     }
     await db.from("unitrip_research_log").insert({ trip_id: me.trip_id, url, ai_used: data.meta.aiUsed, ok: true });
     return json({ data });

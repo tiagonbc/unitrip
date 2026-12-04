@@ -443,7 +443,7 @@ export function absolutize(src: string, base: string): string | null {
   }
 }
 
-const IMG_BAD = /logo|icon|sprite|avatar|favicon|badge|pixel|spinner|loader|placeholder|blank|dummy|emoji|flag|payment|banner-ad|tracking|\/ads?\/|captcha|\.svg|\.gif|square(?:60|90|120|180)|staticmap|maps\.googleapis|\/bt[-_]|btn[-_]|botao|button|\/selo|\/seta|arrow|\/themes\/[^/]+\/(?:img|images)\//i;
+const IMG_BAD = /logo|icon|sprite|avatar|favicon|badge|pixel|spinner|loader|placeholder|blank|dummy|emoji|flag|payment|banner-ad|tracking|\/ads?\/|captcha|\.svg|\.gif|square(?:60|90|120|180)|staticmap|maps\.googleapis|\/bt[-_]|btn[-_]|botao|button|\/selo|\/seta|arrow|\/themes\/[^/]+\/(?:img|images)\/|gstatic\.com\/atari\//i;
 const IMG_EXT = /\.(jpe?g|png|webp|avif)(\?|$)/i;
 /** Fundos, texturas, panfletos de promoção e fotos de pessoas (depoimentos) não são fotos do hotel. */
 const IMG_BAD_2 = /\/bg[-_]|[-_]bg\d*[-_.]|background|subheader|section[-_]?bg|textur|click2call|promo|flyer|panfleto|cupom|black[-_]?friday|reveillon|carnaval|\/pets?\.(?:png|jpe?g|webp)|depoiment|testimon|review|avaliac|perfil|profile|author|autor|team|equipe|parceir|partner|certificat|tripadvisor|qrcode|qr[-_]code|pop[-_+ ]?up|transparent|colaborador|mascote|app[-_]screen|pacote|(?:janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)[-_+ ]?20\d\d/i;
@@ -576,8 +576,17 @@ export function srcsetBest(srcset: string): string | null {
 
 /** Arquivo de uma imagem do Wix (6ca607_...~mv2.jpg), em qualquer tamanho. */
 const WIX_MEDIA = /^https?:\/\/static\.wixstatic\.com\/media\/([^/?#]+\.(?:jpe?g|png|webp))/i;
+/**
+ * Foto de site feito no Google Sites: o link não tem extensão e o tamanho vai no fim (=w1280, =w16383).
+ * O link expira em poucas horas; a Edge Function guarda uma cópia (rehost.ts).
+ */
+const GOOGLE_SITES_IMG = /^https:\/\/lh\d+(?:-[a-z]+)?\.googleusercontent\.com\/sitesv-images-rt\/[^/?#=]+=[^/?#]*$/i;
+/** <img> do logo ou do link para a página inicial (Google Sites: aria-label "Site home"). */
+const LOGO_ATTR = /logo|site home|p[aá]gina inicial do site/i;
 
 function upgradeImage(u: string): string {
+  // Google Sites: =w16383 é o original (pode ter vários MB); 1280 px bastam no celular.
+  if (GOOGLE_SITES_IMG.test(u)) return u.replace(/=[^=/]*$/, "=w1280");
   // Booking: troca miniaturas pela versão grande.
   if (/bstatic\.com/.test(u)) return u.replace(/\/(max|square)\d+(x\d+)?\//, "/max1024x768/");
   // Wix: miniatura (às vezes borrada) ou original enorme viram uma versão de até 1600 px.
@@ -700,8 +709,14 @@ export function extractFromHtml(html: string, baseUrl: string): Extracted {
   // <img>, <source srcset>, background-image
   const tagImages: string[] = [];
   const altOf = new Map<string, string>();
+  // O logo do site às vezes também é a og:image (Google Sites): anota para não virar foto do hotel.
+  const logos = new Set<string>();
   for (const m of html.matchAll(/<(img|source)\b[^>]*>/gi)) {
     const a = parseAttrs(m[0]);
+    if (LOGO_ATTR.test(`${a.class ?? ""} ${a.alt ?? ""} ${a.id ?? ""} ${a["aria-label"] ?? ""}`)) {
+      for (const s of [a.src, a["data-src"]]) if (s) logos.add(s);
+      continue;
+    }
     // Dentro de uma seção de depoimentos? Olha o trecho desde o último <section> antes da imagem.
     const before = html.slice(Math.max(0, (m.index ?? 0) - 2500), m.index ?? 0);
     const cut = Math.max(before.lastIndexOf("<section"), before.lastIndexOf("</section"));
@@ -728,10 +743,11 @@ export function extractFromHtml(html: string, baseUrl: string): Extracted {
 
   const seen = new Set<string>();
   const push = (raw: string, strict: boolean) => {
+    if (logos.has(raw)) return;
     const abs = absolutize(raw, baseUrl);
     if (!abs) return;
     if (IMG_BAD.test(abs) || IMG_BAD_2.test(abs)) return;
-    if (strict && !IMG_EXT.test(abs) && !/\/(images?|photos?|media|uploads|xdata)\//i.test(abs)) return;
+    if (strict && !IMG_EXT.test(abs) && !/\/(images?|photos?|media|uploads|xdata)\//i.test(abs) && !GOOGLE_SITES_IMG.test(abs)) return;
     const up = upgradeImage(abs);
     const key = imageKey(up);
     if (seen.has(key)) return;

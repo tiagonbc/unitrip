@@ -48,6 +48,7 @@ App de votação em família para escolher hotel de férias. Leia o [README.md](
   - Fotos de outros sites que a IA achar só entram se o site do hotel trouxer menos de 5.
 - `IMG_BAD`/`IMG_BAD_2` e `TESTIMONIAL_CTX` descartam logos, fundos, panfletos de promoção e fotos de hóspedes (seções de depoimentos).
 - `imageKey` junta a mesma foto em tamanhos diferentes, e `photoScore` escolhe a capa: piscina, fachada, vista aérea e quartos primeiro; trilhas e passeios por último.
+- Links de foto que expiram (Google Sites `sitesv-images-rt`, Facebook/Instagram com `oe=`) são copiados pela Edge Function para o bucket público `unitrip-photos` (`rehost.ts`); a foto que não deu para copiar sai da lista com aviso. "Refazer" na edição mantém cotação, alimentação, observação, link de reservas e fotos coladas.
 - Fotos da região (Wikimedia) nunca se passam por fotos do hotel: o cartão mostra o aviso "Fotos da região, não do hotel". A capa da votação usa só fotos de hotel (`tripCover`).
 - Na revisão, o organizador tira fotos e escolhe a capa (★).
 - Sites montados por JavaScript (ex.: plataforma Foco/motor-reserva) chegam vazios ao servidor: o aviso pede para colar links de fotos na revisão. Não chame APIs internas desses sites fingindo ser o navegador.

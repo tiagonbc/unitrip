@@ -68,6 +68,9 @@ export function AddHotel({ state, editId }: { state: TripState; editId?: string 
       setStep(3);
       if (d.lat != null) await enrichLocation(d, trip.pois ?? [], { deadlineMs: 45000 });
       setStep(4);
+      // "Refazer" do mesmo link não apaga o que o organizador preencheu: cotação, alimentação,
+      // observação, link de reservas e fotos coladas à mão.
+      if (data && data.url === d.url) keepOrganizerFields(d, data);
       setData(d);
       setName(d.name);
       setRemoved(new Set());
@@ -234,6 +237,15 @@ export function AddHotel({ state, editId }: { state: TripState; editId?: string 
       editing={!!editing}
     />
   );
+}
+
+function keepOrganizerFields(next: HotelData, prev: HotelData) {
+  next.quote = prev.quote ?? next.quote;
+  next.meals = prev.meals ?? next.meals;
+  next.organizerNote = prev.organizerNote ?? next.organizerNote;
+  next.booking = prev.booking ?? next.booking;
+  const have = new Set(next.photos.map((p) => p.url));
+  next.photos = [...next.photos, ...prev.photos.filter((p) => p.source === "manual" && !have.has(p.url))];
 }
 
 async function locateFromBrowser(d: HotelData, trip: { destination: string | null; destination_lat: number | null; destination_lng: number | null }) {
