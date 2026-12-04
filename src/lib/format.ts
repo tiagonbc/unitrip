@@ -125,6 +125,16 @@ export function airport(h: Hotel): Nearby | null {
   return (h.data.nearby ?? []).find((n) => n.kind === "airport") ?? null;
 }
 
+/**
+ * Viagem de praia? Pelo menos metade dos hotéis com localização tem praia perto.
+ * No interior, as "praias" do mapa são orlas de lagoa ou prainhas de rio: o app não mostra distância até elas.
+ */
+export function isBeachTrip(hotels: Hotel[]): boolean {
+  const located = hotels.filter((h) => h.data.lat != null && h.data.lng != null);
+  const near = located.filter((h) => nearestBeach(h)).length;
+  return near > 0 && near * 2 >= located.length;
+}
+
 /** "Pé na areia" ou "450 m da praia"; null sem praia por perto. */
 export function beachText(h: Hotel): string | null {
   const b = nearestBeach(h);

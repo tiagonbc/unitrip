@@ -51,6 +51,7 @@ import {
   fmtKm,
   hotelPhotos,
   inBallot,
+  isBeachTrip,
   nearestBeach,
   plural,
   safeHref,
@@ -107,6 +108,9 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
   const [showAllBrief, setShowAllBrief] = useState(false);
   const [showAllAmenities, setShowAllAmenities] = useState(false);
 
+  // Viagem no interior: sem distância até "praias" (orlas de lagoa) no detalhe.
+  const beachTrip = isBeachTrip(bundle.hotels);
+
   const markers = useMemo<MapMarker[]>(() => {
     if (!hotel || hotel.data.lat == null || hotel.data.lng == null) return [];
     const list: MapMarker[] = [
@@ -115,12 +119,13 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
     for (const n of hotel.data.nearby ?? []) {
       if (n.source === "ai" || (n.lat === 0 && n.lng === 0)) continue;
       if (n.kind === "pharmacy" || n.kind === "hospital") continue;
+      if (n.kind === "beach" && !beachTrip) continue;
       const kind: MapMarker["kind"] = n.kind === "supermarket" ? "shop" : (n.kind as MapMarker["kind"]);
       if (n.km > 25) continue; // não afasta demais o zoom (aeroporto e pontos distantes ficam só na lista)
       list.push({ id: `${n.kind}:${n.name}`, lat: n.lat, lng: n.lng, kind, label: n.name });
     }
     return list;
-  }, [hotel]);
+  }, [hotel, beachTrip]);
 
   if (!hotel) {
     return (
@@ -146,10 +151,10 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
   const briefParas = (d.briefing ?? "").split(/\n\s*\n/).filter(Boolean);
   const lead = d.summary ?? briefParas[0] ?? null;
   const moreParas = d.summary ? briefParas : briefParas.slice(1);
-  const nearby = groupNearby(d.nearby ?? []);
+  const nearby = groupNearby((d.nearby ?? []).filter((n) => beachTrip || n.kind !== "beach"));
   const gmaps = d.lat != null ? `https://www.google.com/maps/search/?api=1&query=${d.lat},${d.lng}` : null;
   const waze = d.lat != null ? `https://waze.com/ul?ll=${d.lat},${d.lng}&navigate=yes` : null;
-  const beach = nearestBeach(hotel);
+  const beach = beachTrip ? nearestBeach(hotel) : null;
   const air = airport(hotel);
   const dates = fmtDateRange(trip.start_date, trip.end_date);
   const price = priceLabel(hotel, trip);

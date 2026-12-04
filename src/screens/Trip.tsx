@@ -42,6 +42,7 @@ import {
   fmtDateRange,
   fmtKm,
   inBallot,
+  isBeachTrip,
   joinNames,
   nearestBeach,
   plural,
@@ -214,7 +215,7 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
       <TripHeader bundle={view} onShare={() => setShareOpen(true)}>
         {tab === "hoteis" && hotels.length > 1 && (
           <nav className="cat-tabs" aria-label="Ordenar hotéis">
-            {SORTS.map(({ key, label, Icon }) => (
+            {SORTS.filter((s) => s.key !== "praia" || isBeachTrip(hotels)).map(({ key, label, Icon }) => (
               <button key={key} className={sort === key ? "on" : ""} aria-pressed={sort === key} onClick={() => setSort(key)}>
                 <Icon size={24} strokeWidth={1.5} aria-hidden />
                 {label}
@@ -461,6 +462,7 @@ function MapTab({ bundle }: { bundle: TripBundle }) {
   };
 
   const missing = hotels.length - located.length;
+  const beachTrip = isBeachTrip(hotels);
 
   return (
     <div className="map-screen">
@@ -495,7 +497,7 @@ function MapTab({ bundle }: { bundle: TripBundle }) {
                   <strong>{h.name}</strong>
                   <span className="map-card-line">
                     <ScoreStar score={s} />
-                    <span>{beachText(h) ?? h.data.city ?? h.data.category}</span>
+                    <span>{(beachTrip ? beachText(h) : null) ?? h.data.city ?? h.data.category}</span>
                   </span>
                   {priceLabel(h, bundle.trip).kind !== "none" && <span className="map-card-price">{priceLabel(h, bundle.trip).main}</span>}
                   <span className="map-card-line">{n ? plural(n, "voto", "votos") : "Nenhum voto ainda"}</span>
@@ -746,7 +748,7 @@ function Compare({ bundle }: { bundle: TripBundle }) {
     { label: "Nota UniTrip", get: (h) => { const s = computeScore(h.data).total; return s == null ? "–" : fmtDec(s); } },
     { label: "Hóspedes", get: (h) => (h.data.rating ? `${fmtDec(h.data.rating.value)}/${h.data.rating.scale}` : "–") },
     { label: "Estrelas", get: (h) => (h.data.stars ? "★".repeat(Math.round(h.data.stars)) : "–") },
-    { label: "Praia", get: (h) => { const b = nearestBeach(h); return b ? fmtKm(b.km) : "–"; } },
+    ...(isBeachTrip(hotels) ? [{ label: "Praia", get: (h: Hotel) => { const b = nearestBeach(h); return b ? fmtKm(b.km) : "–"; } }] : []),
     {
       label: "Aeroporto",
       get: (h) => { const a = h.data.nearby?.find((n) => n.kind === "airport"); return a ? (a.driveMin ? `${a.driveMin} min` : fmtKm(a.km)) : "–"; },

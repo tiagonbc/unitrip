@@ -1,5 +1,5 @@
 import { Crown, Heart, Trophy, Utensils } from "lucide-react";
-import { airport, beachText, fmtKm, hasOwnPhotos, hotelPhotos, inBallot, plural, votingOpen } from "../lib/format";
+import { airport, beachText, fmtKm, hasOwnPhotos, hotelPhotos, inBallot, isBeachTrip, plural, votingOpen } from "../lib/format";
 import { go } from "../lib/router";
 import { computeScore, fmtDec, scoreLabel } from "../lib/score";
 import type { Hotel, Participant, TripBundle } from "../lib/types";
@@ -42,7 +42,7 @@ export function HotelCard({
   const air = airport(hotel);
   const place = [d.category, d.city].filter(Boolean).join(" · ") || d.sourceHost;
   const facts = [
-    beachText(hotel),
+    isBeachTrip(bundle.hotels) ? beachText(hotel) : null,
     d.rating ? `hóspedes ${fmtDec(d.rating.value)}/${d.rating.scale}` : null,
     air ? `aeroporto ${air.driveMin ? `${air.driveMin} min` : fmtKm(air.km)}` : null,
     // As refeições vão na linha do preço (board); aqui só se o texto não disser o regime.
