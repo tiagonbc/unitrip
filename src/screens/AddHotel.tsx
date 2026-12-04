@@ -7,7 +7,7 @@ import { api } from "../lib/api";
 import { fmtDistance } from "../lib/format";
 import { back, go } from "../lib/router";
 import { computeScore, fmtDec, scoreLabel } from "../lib/score";
-import type { HotelData } from "../lib/types";
+import type { HotelData, Photo } from "../lib/types";
 import type { TripState } from "../lib/useTrip";
 import { enrichLocation, geocode } from "../../supabase/functions/unitrip-research/research.ts";
 
@@ -59,18 +59,23 @@ export function AddHotel({ state, editId }: { state: TripState; editId?: string 
     setStep(0);
     if (timer.current) window.clearInterval(timer.current);
     timer.current = window.setInterval(() => setStep((s) => Math.min(s + 1, 2)), 3500);
+    // "Refazer" do mesmo link: a posição exata que já existia (achada antes ou marcada no mapa) continua valendo.
+    const prev = data && sameLink(data.url, url.trim()) ? data : null;
+    const keepCoords =
+      !override?.coords && prev?.locationPrecision === "exact" && prev.lat != null && prev.lng != null ? { lat: prev.lat, lng: prev.lng } : undefined;
     try {
-      const d = await api.research({ slug: trip.slug, token, url: url.trim(), ...override });
+      const d = await api.research({ slug: trip.slug, token, url: url.trim(), ...override, ...(keepCoords ? { coords: keepCoords } : {}) });
       if (timer.current) window.clearInterval(timer.current);
       setStep(2);
       // O servidor não achou o endereço exato? Tenta de novo daqui (o mapa público às vezes recusa servidores).
-      if (d.locationPrecision !== "exact" && !override?.coords) await locateFromBrowser(d, trip);
+      if (d.locationPrecision !== "exact" && !override?.coords && !keepCoords) await locateFromBrowser(d, trip);
       setStep(3);
       if (d.lat != null) await enrichLocation(d, trip.pois ?? [], { deadlineMs: 45000 });
       setStep(4);
       // "Refazer" do mesmo link não apaga o que o organizador preencheu: cotação, alimentação,
       // observação, link de reservas e fotos coladas à mão.
-      if (data && data.url === d.url) keepOrganizerFields(d, data);
+      if (prev && prev.url === d.url) keepOrganizerFields(d, prev);
+      d.photos = graphicsLast(d.photos);
       setData(d);
       setName(d.name);
       setRemoved(new Set());
@@ -237,6 +242,20 @@ export function AddHotel({ state, editId }: { state: TripState; editId?: string 
       editing={!!editing}
     />
   );
+}
+
+function sameLink(a: string, b: string): boolean {
+  try {
+    return new URL(a).toString() === new URL(b).toString();
+  } catch {
+    return a === b;
+  }
+}
+
+/** Cópias em PNG guardadas pela pesquisa (Google Sites) costumam ser o logo ou uma arte: vão para o fim, longe da capa. */
+function graphicsLast(photos: Photo[]): Photo[] {
+  const graphic = (p: Photo) => /\/unitrip-photos\/.+\.png$/i.test(p.url);
+  return [...photos.filter((p) => !graphic(p)), ...photos.filter(graphic)];
 }
 
 function keepOrganizerFields(next: HotelData, prev: HotelData) {
