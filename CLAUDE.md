@@ -18,7 +18,8 @@ App de votação em família para escolher hotel de férias. Leia o [README.md](
 
 ## Convidados e e-mail
 
-- A entrada pede só nome e e-mail. Logo depois do voto, o app pede a lista de hóspedes por quarto (`guests`: `[{guests:[{name, age}]}]`, age null = adulto). `unitrip_set_guests` valida e recalcula `rooms` e `people`. Os nomes só vão para o organizador e para a própria pessoa; todo mundo recebe `get_trip.group` (ocupação dos quartos, sem nomes) para montar o link de disponibilidade.
+- A entrada pede só nome e e-mail. O voto é de cada pessoa, nunca do quarto: não some quartos ou pessoas junto com votos.
+- Logo depois do voto, o app pergunta "Você é quem reserva o quarto?" (`unitrip_participants.books_room`: null = não respondeu, false = vai no quarto de outra pessoa, true = reserva). `unitrip_set_books_room` grava a resposta; "não" apaga `guests`, `rooms` e `people` da pessoa. Só quem reserva manda a lista de hóspedes por quarto (`guests`: `[{guests:[{name, age}]}]`, age null = adulto). `unitrip_set_guests` valida, recalcula `rooms` e `people` e marca `books_room = true`. `unitrip_group_of` ignora quem respondeu não. Os nomes só vão para o organizador e para a própria pessoa; todo mundo recebe `get_trip.group` (ocupação dos quartos, sem nomes) para montar o link de disponibilidade.
 - Participantes têm `rooms` e `people` (opcionais no banco, calculados da lista de hóspedes). Convites por e-mail ficam em `unitrip_invites`. Só o organizador recebe essa lista, em `get_trip.invites`.
 - O mesmo e-mail recupera o participante (troca de celular), menos o do organizador: `unitrip_join` recusa com o código `UTADM`, e a tela de entrada oferece mandar o link de organizador para esse e-mail (`unitrip-email`, kind `organizer_recover`). Quem pede nunca recebe o token.
 - E-mails saem pela Edge Function `unitrip-email` (Gmail SMTP 465 via nodemailer, segredos `GMAIL_USER`/`GMAIL_APP_PASSWORD`), com limites em `unitrip_email_log`.

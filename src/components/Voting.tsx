@@ -1,4 +1,4 @@
-import { BedDouble, Check, Copy, Heart, HeartOff, Mail, MessageCircle, Plus, Share2, Trash2, X } from "lucide-react";
+import { BedDouble, Check, Copy, Heart, HeartOff, Mail, MessageCircle, Plus, Share2, Trash2, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, EmailNotConfigured, isOrganizerEmail } from "../lib/api";
 import { coverOf, deadlineInfo, plural, shareUrl } from "../lib/format";
@@ -208,7 +208,7 @@ export function JoinSheet({
             )}
           </div>
         )}
-        <p className="field-hint">Depois do voto, você diz quem vai em cada quarto.</p>
+        <p className="field-hint">Cada pessoa tem um voto. Se você reserva quarto, depois diz quem dorme nele.</p>
         <button className="btn btn-primary btn-lg btn-block" disabled={busy}>
           {busy && <Spinner />} Entrar e votar
         </button>
@@ -217,7 +217,10 @@ export function JoinSheet({
   );
 }
 
-/** Quem vai com você: nome e lista de hóspedes por quarto. Abre logo depois do voto. */
+/**
+ * Depois do voto: "Você é quem reserva o quarto?". O voto é de cada pessoa; a lista de quem dorme
+ * em cada quarto fica só com quem reserva, para o mesmo quarto não ser contado duas vezes.
+ */
 export function GuestsSheet({
   open,
   onClose,
@@ -237,12 +240,14 @@ export function GuestsSheet({
   const me = bundle.me;
   const [name, setName] = useState(me?.name ?? "");
   const [draft, setDraft] = useState<DraftRoom[]>(() => toDraft(me?.guests, me?.name ?? ""));
+  const [step, setStep] = useState<"ask" | "list">("ask");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (open && me) {
       setName(me.name);
       setDraft(toDraft(me.guests, me.name));
+      setStep(me.books_room || me.guests ? "list" : "ask");
     }
     // Só ao abrir: não apaga o que a pessoa digita quando a votação atualiza.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -258,7 +263,7 @@ export function GuestsSheet({
       const r = await api.setGuests(token, rooms);
       if (name.trim() && name.trim() !== me.name) await api.updateMe(token, name.trim(), { rooms: r.rooms, people: r.people });
       saveIdentity(name.trim() || me.name, me.email);
-      toast(afterVote ? "Pronto! Lista de hóspedes enviada" : "Lista de hóspedes atualizada");
+      toast(afterVote ? "Pronto! Lista do seu quarto enviada" : "Lista de hóspedes atualizada");
       onDone();
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");
@@ -267,12 +272,57 @@ export function GuestsSheet({
     }
   };
 
+  const yesBooking = () => {
+    setStep("list");
+    // Guarda o "sim" já: se a pessoa deixar a lista para depois, o aviso pede só a lista.
+    api.setBooksRoom(token, true).catch(() => {});
+  };
+
+  const notBooking = async () => {
+    if (me.guests && !window.confirm("Apagar a lista de hóspedes que você mandou? Você continua com o seu voto.")) return;
+    setBusy(true);
+    try {
+      await api.setBooksRoom(token, false);
+      toast(afterVote ? "Pronto! Seu voto está contado." : "Certo: você vai no quarto de outra pessoa.");
+      onDone();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const title = afterVote ? "Voto registrado!" : step === "ask" ? "Seu quarto" : "Quem dorme no seu quarto";
+
+  if (step === "ask")
+    return (
+      <Sheet open={open} onClose={onClose} title={title}>
+        <div className="form compact">
+          <p className="room-ask">Você é quem reserva o quarto?</p>
+          <p className="muted">
+            Cada pessoa tem um voto. Quem reserva o quarto diz quem dorme nele, para o mesmo quarto não ser contado duas vezes.
+          </p>
+          <button type="button" className="btn btn-primary btn-lg btn-block" disabled={busy} onClick={yesBooking}>
+            <BedDouble size={18} /> Sim, eu reservo
+          </button>
+          <button type="button" className="btn btn-outline btn-lg btn-block" disabled={busy} onClick={notBooking}>
+            {busy ? <Spinner /> : <Users size={18} />} Não, vou no quarto de outra pessoa
+          </button>
+          {afterVote && (
+            <button type="button" className="btn btn-ghost btn-block" onClick={onClose}>
+              Respondo depois
+            </button>
+          )}
+        </div>
+      </Sheet>
+    );
+
   return (
-    <Sheet open={open} onClose={onClose} title={afterVote ? "Voto registrado! Quem vai com você?" : "Quem vai com você"}>
+    <Sheet open={open} onClose={onClose} title={title}>
       <form className="form compact" onSubmit={submit}>
         <p className="muted">
-          Diga quem dorme em cada quarto, com a idade das crianças. É com isso que {bundle.trip.start_date ? "o organizador pede o preço" : "o organizador vai pedir o preço"} aos
-          hotéis.
+          Diga quem dorme no quarto que você reserva (ou nos quartos, se for mais de um), com a idade das crianças. É com isso que{" "}
+          {bundle.trip.start_date ? "o organizador pede o preço" : "o organizador vai pedir o preço"} aos hotéis.
         </p>
         <Field label="Seu nome">
           <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} autoComplete="name" />
@@ -286,6 +336,9 @@ export function GuestsSheet({
             Faço depois
           </button>
         )}
+        <button type="button" className="text-btn room-switch" disabled={busy} onClick={notBooking}>
+          Não reservo quarto: vou no de outra pessoa
+        </button>
       </form>
     </Sheet>
   );
@@ -448,7 +501,7 @@ export function ShareSheet({
   return (
     <Sheet open={open} onClose={onClose} title="Convidar para votar">
       <div className="form compact">
-        <Field label="Mensagem" hint="Vai junto com o link. Quem recebe só informa nome, e-mail, quartos e pessoas.">
+        <Field label="Mensagem" hint="Vai junto com o link. Quem recebe só informa nome e e-mail, e cada pessoa vota uma vez.">
           <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={5} maxLength={1000} />
         </Field>
         <a className="btn btn-whatsapp btn-lg btn-block" href={whatsappUrl(fullText)} target="_blank" rel="noreferrer">

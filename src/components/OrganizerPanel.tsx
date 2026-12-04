@@ -9,7 +9,7 @@ import type { TripBundle } from "../lib/types";
 import { Spinner, useToast } from "./ui";
 
 /**
- * Só para quem organiza: totais de pessoas/quartos, votos por hotel com nomes,
+ * Só para quem organiza: votos por hotel com nomes (um voto por pessoa), quartos de quem reserva,
  * situação dos convidados por e-mail e lembretes para quem falta.
  */
 export function OrganizerPanel({ bundle, token, onChanged }: { bundle: TripBundle; token: string; onChanged: () => void }) {
@@ -21,16 +21,16 @@ export function OrganizerPanel({ bundle, token, onChanged }: { bundle: TripBundl
   const voteOf = (pid: string) => votes.find((v) => v.participant_id === pid);
   const voters = participants.filter((p) => voteOf(p.id));
   const total = sumParty(participants);
-  const votedParty = sumParty(voters);
   const group = tripRooms(bundle.group);
-  const noList = participants.filter((p) => !p.has_guests);
+  // Quartos: só de quem reserva. Quem vai no quarto de outra pessoa só vota.
+  const bookers = participants.filter((p) => p.books_room !== false);
+  const riders = participants.filter((p) => p.books_room === false);
+  const noList = bookers.filter((p) => !p.has_guests);
 
+  // O voto é de cada pessoa: nada de somar quartos ou pessoas aqui.
   const byHotel = hotels
-    .map((h) => {
-      const ps = participants.filter((p) => voteOf(p.id)?.hotel_id === h.id);
-      return { h, ps, party: sumParty(ps) };
-    })
-    .sort((a, b) => b.ps.length - a.ps.length || b.party.people - a.party.people);
+    .map((h) => ({ h, ps: participants.filter((p) => voteOf(p.id)?.hotel_id === h.id) }))
+    .sort((a, b) => b.ps.length - a.ps.length || a.h.name.localeCompare(b.h.name, "pt-BR"));
 
   // Quem falta: participantes sem voto (menos eu) + convidados que nem entraram.
   const joinedPending = participants.filter((p) => !voteOf(p.id) && p.id !== me?.id);
@@ -76,8 +76,7 @@ export function OrganizerPanel({ bundle, token, onChanged }: { bundle: TripBundl
     const lines = [`*${trip.title}*: ${voters.length} de ${participants.length} votaram`];
     byHotel.forEach((r, i) => {
       const names = r.ps.map((p) => p.name.split(" ")[0]).join(", ");
-      const extra = partyLabel({ rooms: r.party.rooms || null, people: r.party.people || null });
-      lines.push(`${i + 1}. ${r.h.name}: ${plural(r.ps.length, "voto", "votos")}${names ? ` (${names})` : ""}${extra ? ` · ${extra}` : ""}`);
+      lines.push(`${i + 1}. ${r.h.name}: ${plural(r.ps.length, "voto", "votos")}${names ? ` (${names})` : ""}`);
     });
     const missing = [...joinedPending.map((p) => p.name.split(" ")[0]), ...invitesPending.map((i) => i.email)];
     if (missing.length) lines.push(`Faltam: ${missing.join(", ")}`);
@@ -111,7 +110,7 @@ export function OrganizerPanel({ bundle, token, onChanged }: { bundle: TripBundl
   };
 
   const guestsReminder = () =>
-    `${noList.map((p) => p.name.split(" ")[0]).join(", ")}, falta dizer quem vai em cada quarto na viagem *${trip.title}* (nome de cada hóspede e idade das crianças). É com isso que pedimos o preço aos hotéis:\n${url}`;
+    `${noList.map((p) => p.name.split(" ")[0]).join(", ")}, na viagem *${trip.title}* falta dizer no app se você reserva quarto e, se sim, quem dorme nele (nome de cada hóspede e idade das crianças). Se vai no quarto de outra pessoa, é só responder "não". É com isso que pedimos o preço aos hotéis:\n${url}`;
 
   const quotes = hotels.map((h) => ({ h, st: quoteState(h.data.quote, trip), price: priceLabel(h, trip) }));
   const missingQuotes = quotes.filter((q) => q.st !== "ok").length;
@@ -158,12 +157,16 @@ export function OrganizerPanel({ bundle, token, onChanged }: { bundle: TripBundl
         <BedDouble size={15} aria-hidden /> Hóspedes por quarto
       </h3>
       <ul className="org-guests">
-        {participants.map((p) => (
+        {bookers.map((p) => (
           <li key={p.id}>
             <div className="org-hotel-top">
               <strong>{p.name}</strong>
               <span className={`org-status ${p.has_guests ? "org-ok" : "org-warn"}`}>
-                {p.has_guests && p.guests ? groupLabel(roomsOccupancy(p.guests)) : "falta a lista"}
+                {p.has_guests && p.guests
+                  ? groupLabel(roomsOccupancy(p.guests))
+                  : p.books_room
+                    ? [partyLabel(p), "falta a lista"].filter(Boolean).join(", ")
+                    : "não disse se reserva quarto"}
               </span>
             </div>
             {p.guests?.map((r, i) => (
@@ -174,6 +177,7 @@ export function OrganizerPanel({ bundle, token, onChanged }: { bundle: TripBundl
           </li>
         ))}
       </ul>
+      {riders.length > 0 && <p className="muted small">No quarto de outra pessoa: {riders.map((p) => p.name).join(", ")}.</p>}
       <div className="org-actions">
         {noList.length > 0 && (
           <a className="btn btn-whatsapp btn-block" href={whatsappUrl(guestsReminder())} target="_blank" rel="noreferrer">
@@ -225,21 +229,14 @@ export function OrganizerPanel({ bundle, token, onChanged }: { bundle: TripBundl
               <span className="org-count">{plural(r.ps.length, "voto", "votos")}</span>
             </div>
             {r.ps.length > 0 ? (
-              <>
-                <span className="muted small">{partyLabel({ rooms: r.party.rooms || null, people: r.party.people || null }) ?? "quartos e pessoas não informados"}</span>
-                <span className="org-names">{r.ps.map((p) => p.name).join(", ")}</span>
-              </>
+              <span className="org-names">{r.ps.map((p) => p.name).join(", ")}</span>
             ) : (
               <span className="muted small">ninguém ainda</span>
             )}
           </li>
         ))}
       </ul>
-      {votedParty.people > 0 && (
-        <p className="muted small">
-          Quem já votou soma {partyLabel({ rooms: votedParty.rooms || null, people: votedParty.people || null })}.
-        </p>
-      )}
+      <p className="muted small">Cada pessoa tem um voto, reserve quarto ou não.</p>
 
       {invites.length > 0 && (
         <>

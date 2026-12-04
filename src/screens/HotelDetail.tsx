@@ -614,7 +614,7 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
           onDone={() => {
             setVoteOpen(false);
             void state.changed();
-            if (!me.guests) setGuestsOpen(true);
+            if (!me.guests && me.books_room !== false) setGuestsOpen(true);
           }}
         />
       )}

@@ -102,6 +102,10 @@ export const api = {
   setGuests: (token: string, rooms: Room[]) =>
     rpc<{ ok: true; rooms: number; people: number }>("unitrip_set_guests", { p_token: token, p_rooms: rooms }),
 
+  /** "Você é quem reserva o quarto?" Não: apaga a lista e os totais dessa pessoa. */
+  setBooksRoom: (token: string, books: boolean) =>
+    rpc<{ ok: true; books_room: boolean }>("unitrip_set_books_room", { p_token: token, p_books: books }),
+
   updateMe: (token: string, name: string, party: Party) =>
     rpc("unitrip_update_me", { p_token: token, p_name: name, p_rooms: party.rooms, p_people: party.people }),
 

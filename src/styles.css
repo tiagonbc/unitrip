@@ -3637,3 +3637,16 @@ input[type="date"]::-webkit-date-and-time-value {
 .ballot-flag .btn {
   flex-shrink: 0;
 }
+
+/* ---------- Quem reserva o quarto (depois do voto) ---------- */
+.room-ask {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.35rem;
+  line-height: 1.25;
+  color: var(--ink);
+}
+.room-switch {
+  align-self: center;
+  margin-top: 2px;
+}

@@ -61,6 +61,8 @@ export type Participant = {
   email: string | null;
   rooms: number | null;
   people: number | null;
+  /** Reserva quarto? true: manda a lista de hóspedes; false: vai no quarto de outra pessoa; null: não respondeu. */
+  books_room?: boolean | null;
   /** Já mandou a lista de hóspedes (todo mundo vê). */
   has_guests: boolean;
   /** Nomes por quarto: só para o organizador e para a própria pessoa. */
@@ -95,6 +97,8 @@ export type Me = {
   rooms: number | null;
   people: number | null;
   guests: Room[] | null;
+  /** Reserva quarto? (veja Participant.books_room) */
+  books_room?: boolean | null;
 };
 
 /** Resumo do grupo da viagem, sem nomes (todo mundo recebe). */

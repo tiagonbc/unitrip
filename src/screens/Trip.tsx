@@ -158,8 +158,8 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
           onDone={() => {
             setVoteFor(null);
             void state.changed();
-            // Logo depois do voto: quem vai em cada quarto (se ainda não disse).
-            if (!me.guests) {
+            // Logo depois do voto: "Você é quem reserva o quarto?" (se ainda não respondeu ou falta a lista).
+            if (!me.guests && me.books_room !== false) {
               setAfterVote(true);
               setPartyOpen(true);
             }
@@ -270,14 +270,19 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
         </div>
       )}
 
-      {me && token && !me.guests && (
+      {/* Depois do voto (o organizador, a qualquer hora): quem reserva quarto diz quem dorme nele. */}
+      {me && token && !me.guests && me.books_room !== false && (myVote || isAdmin) && (
         <div className="banner">
           <div>
-            <strong>Quem vai com você?</strong>
-            <span>Nome de cada hóspede por quarto e a idade das crianças.</span>
+            <strong>{me.books_room ? "Falta a lista do seu quarto" : "Você é quem reserva o quarto?"}</strong>
+            <span>
+              {me.books_room
+                ? "Nome de cada hóspede e a idade das crianças."
+                : "Só quem reserva diz quem dorme nele."}
+            </span>
           </div>
           <button className="btn btn-outline" onClick={() => setPartyOpen(true)}>
-            <BedDouble size={16} /> Preencher
+            <BedDouble size={16} /> {me.books_room ? "Preencher" : "Responder"}
           </button>
         </div>
       )}
@@ -684,7 +689,9 @@ function ResultsTab({
         {participants.map((p) => {
           const v = votes.find((x) => x.participant_id === p.id);
           const h = v ? hotels.find((x) => x.id === v.hotel_id) : null;
-          const party = partyLabel(p);
+          // Quartos só de quem reserva; o voto é de cada pessoa.
+          const rooms = p.books_room === false ? null : partyLabel(p);
+          const party = rooms ? `reserva ${rooms}` : null;
           return (
             <li key={p.id}>
               <Avatar id={p.id} name={p.name} size={36} />
