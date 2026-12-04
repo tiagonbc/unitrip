@@ -470,7 +470,15 @@ export function imageKey(u: string): string {
   return file.length >= 6 ? file : clean.toLowerCase();
 }
 
-/** Nota para escolher a capa: estrutura do hotel primeiro; passeios da região por último. */
+/** Fotos do hotel todo: fachada, prédio, vista aérea. As alternativas com "vista" vêm antes para sair inteiras no replace. */
+const PHOTO_WHOLE = /vista a[ée]rea|vista geral|vista do hotel|fachada|a[ée]rea|aerial|drone|dji_|panor|externa|exterior|sede|pr[ée]dio|casar[aã]o|entrada/g;
+/** Partes da estrutura: boas fotos, mas não para a capa. */
+const PHOTO_PART = /piscina|pool|vista|head|hero|capa|principal|chal[eé]|bangal|su[ií]te|quarto|apartamento|room|estrutura|recep|deck/;
+
+/**
+ * Nota para escolher a capa: a capa mostra o hotel todo (fachada, prédio, vista aérea), não um item.
+ * Depois vêm piscina, quartos e o resto da estrutura; passeios da região por último.
+ */
 export function photoScore(u: string, alt = ""): number {
   let file = u.replace(/[?#].*$/, "").split("/").pop() ?? "";
   try {
@@ -478,7 +486,12 @@ export function photoScore(u: string, alt = ""): number {
   } catch { /* nome com % solto */ }
   const t = `${file} ${alt}`.toLowerCase();
   let s = 0;
-  if (/fachada|a[ée]rea|aerial|drone|dji_|piscina|pool|vista|head|hero|capa|principal|panor|chal[eé]|bangal|su[ií]te|quarto|apartamento|room|estrutura|recep|deck/.test(t)) s += 2;
+  const rest = t.replace(PHOTO_WHOLE, " ");
+  const whole = rest !== t;
+  const part = PHOTO_PART.test(rest);
+  // Vista aérea só da piscina (ex.: "DJI_0309 Piscinas aquecidas") perde para a vista do hotel todo.
+  if (whole) s += part ? 2.5 : 3;
+  else if (part) s += 2;
   if (/slide|banner/.test(t)) s += 1;
   if (/trilha|cachoeira|cavalg|bike|ciclis|rapel|escalad|passeio|tirolesa/.test(t)) s -= 2;
   return s;
