@@ -995,6 +995,27 @@ type OsmEl = {
 
 let overpassDownUntil = 0;
 
+/** Até onde vale preferir um aeroporto internacional a um aeroporto menor mais perto. */
+const INTL_AIRPORT_KM = 250;
+const AIRPORT_WORD = /aeroporto|airport|internacional|international/i;
+const INTL_WORD = /internacional|international/i;
+const AIRFIELD_WORD = /aer[óo]dromo|airstrip|heli(porto|ponto|port|pad)|pista de pouso|aeroclube|clube de avia|escola|oficina|hangar|abastecimento/i;
+
+type AirportCand = Nearby & { intl: boolean };
+
+/**
+ * "O aeroporto" do hotel: o internacional mais perto (até INTL_AIRPORT_KM), que é onde a família chega
+ * de avião; sem nenhum, o mais perto. Campos de pouso sem voo comercial também têm código IATA no OSM
+ * (Carlos Prates, Conselheiro Lafaiete...), então ficar só com o mais perto escondia Confins.
+ */
+function pickAirport(cands: AirportCand[]): Nearby | null {
+  const byKm = [...cands].sort((a, b) => a.km - b.km);
+  const pick = byKm.find((a) => a.intl && a.km <= INTL_AIRPORT_KM) ?? byKm[0];
+  if (!pick) return null;
+  const { intl: _intl, ...n } = pick;
+  return n;
+}
+
 /** Uma consulta só no Overpass. Os servidores públicos às vezes estão lotados: falha rápido e cai no Nominatim. */
 async function overpassNearby(lat: number, lng: number): Promise<{ nearby: Nearby[]; restaurants: number | null } | null> {
   const L = `${lat},${lng}`;
@@ -1002,7 +1023,7 @@ async function overpassNearby(lat: number, lng: number): Promise<{ nearby: Nearb
 nwr["natural"="beach"](around:8000,${L});
 out tags geom;
 (
-  nwr["aeroway"="aerodrome"]["iata"](around:150000,${L});
+  nwr["aeroway"="aerodrome"]["iata"](around:${INTL_AIRPORT_KM * 1000},${L});
   nwr["shop"="supermarket"](around:4000,${L});
   nwr["amenity"="pharmacy"](around:4000,${L});
   nwr["amenity"="hospital"](around:30000,${L});
@@ -1037,6 +1058,7 @@ out count;`;
   }
   let restaurants: number | null = null;
   const byKind: Partial<Record<NearbyKind, Nearby[]>> = {};
+  const airports: AirportCand[] = [];
   for (const el of els) {
     if (el.type === "count") {
       restaurants = num(el.tags?.total);
@@ -1073,10 +1095,18 @@ out count;`;
     }
     if (!best) continue;
     let name = t["name:pt"] ?? t.name ?? NEARBY_LABEL[kind];
-    if (kind === "airport" && t.iata && !name.includes(t.iata)) name = `${name} (${t.iata})`;
+    if (kind === "airport") {
+      if (t.iata && !name.includes(t.iata)) name = `${name} (${t.iata})`;
+      const intl = INTL_WORD.test(`${t.name ?? ""} ${t["name:pt"] ?? ""} ${t["name:en"] ?? ""}`) ||
+        t.aerodrome === "international" || t["aerodrome:type"] === "international";
+      airports.push({ name, kind, lat: best.lat, lng: best.lon, km: round(best.km), source: "osm", intl });
+      continue;
+    }
     (byKind[kind] ??= []).push({ name, kind, lat: best.lat, lng: best.lon, km: round(best.km), source: "osm" });
   }
   const nearby: Nearby[] = [];
+  const airport = pickAirport(airports);
+  if (airport) nearby.push(airport);
   for (const [kind, list] of Object.entries(byKind) as [NearbyKind, Nearby[]][]) {
     list.sort((a, b) => a.km - b.km);
     const uniq: Nearby[] = [];
@@ -1144,7 +1174,50 @@ function nearestVertex(lat: number, lng: number, h: NominatimHit): { lat: number
 }
 
 /**
- * Busca por categoria no Nominatim ("beach", "airport"...) dentro de uma caixa ao redor do hotel.
+ * Aeroporto pelo Nominatim. Ele corta a lista em 40 resultados, e não pelos mais perto: numa caixa
+ * grande, campos de pouso pequenos tiravam Confins da lista. Por isso procura primeiro pelo nome
+ * ("international airport" casa também com o nome em inglês, que quase todo aeroporto internacional tem)
+ * e só depois, se não houver um internacional, qualquer aeroporto, da caixa pequena para a grande.
+ * Mede até o centro do aeroporto: a borda do terreno fica atrás da cerca, longe da entrada.
+ */
+async function nominatimAirport(
+  lat: number,
+  lng: number,
+  deadline: number,
+): Promise<{ answered: boolean; airport: Nearby | null }> {
+  const cands = new Map<string, AirportCand>();
+  let answered = false;
+  const search = async (q: string, d: number, intl: boolean) => {
+    if (Date.now() > deadline - 2500) return;
+    const box = `${lng - d},${lat + d},${lng + d},${lat - d}`;
+    const hits = (await nominatim(`search?format=jsonv2&bounded=1&limit=40&viewbox=${box}&q=${encodeURIComponent(q)}`)
+      .catch(() => null)) as NominatimHit[] | null;
+    if (!hits) return;
+    answered = true;
+    for (const h of hits) {
+      const name = h.name?.trim();
+      if (h.type !== "aerodrome" || !name || cands.has(name)) continue;
+      const p = { lat: parseFloat(h.lat), lng: parseFloat(h.lon) };
+      if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) continue;
+      const km = round(haversineKm(lat, lng, p.lat, p.lng));
+      cands.set(name, { name, kind: "airport", lat: p.lat, lng: p.lng, km, source: "osm", intl: intl || INTL_WORD.test(name) });
+    }
+  };
+  const real = () =>
+    [...cands.values()].filter((a) => (a.intl || AIRPORT_WORD.test(a.name)) && !AIRFIELD_WORD.test(a.name));
+  await search("international airport", 2.3, true);
+  if (!real().some((a) => a.intl && a.km <= INTL_AIRPORT_KM)) {
+    for (const d of [0.5, 1.3]) {
+      await search("airport", d, false);
+      if (real().length) break;
+    }
+  }
+  const named = real();
+  return { answered, airport: pickAirport(named.length ? named : [...cands.values()]) };
+}
+
+/**
+ * Busca por categoria no Nominatim ("beach", "supermarket"...) dentro de uma caixa ao redor do hotel.
  * Mais lento que o Overpass (1 consulta por segundo), mas bem mais estável.
  */
 async function nominatimNearby(
@@ -1161,7 +1234,6 @@ async function nominatimNearby(
     ok?: (h: NominatimHit) => boolean;
   }[] = [
     { kind: "beach", q: "beach", d: 0.08, limit: 30, take: 3, ok: (h) => h.type === "beach" },
-    { kind: "airport", q: "airport", d: 1.3, limit: 20, take: 1, ok: (h) => h.type === "aerodrome" },
     { kind: "supermarket", q: "supermarket", d: 0.035, limit: 20, take: 1 },
     { kind: "pharmacy", q: "pharmacy", d: 0.035, limit: 20, take: 1 },
     { kind: "attraction", q: "attraction", d: 0.06, limit: 20, take: 4, ok: (h) => !!h.name },
@@ -1171,6 +1243,9 @@ async function nominatimNearby(
   const nearby: Nearby[] = [];
   let restaurants: number | null = null;
   let answered = 0;
+  const air = await nominatimAirport(lat, lng, deadline);
+  if (air.answered) answered++;
+  if (air.airport) nearby.push(air.airport);
   for (const s of specs) {
     if (Date.now() > deadline - 2500) break;
     const box = `${lng - s.d},${lat + s.d},${lng + s.d},${lat - s.d}`;
@@ -1184,17 +1259,13 @@ async function nominatimNearby(
       continue;
     }
     const kind = s.kind;
-    let list = hits
+    const list = hits
       .filter((h) => (s.ok ? s.ok(h) : true))
       .map((h): Nearby => {
         const p = nearestVertex(lat, lng, h);
         return { name: h.name || NEARBY_LABEL[kind], kind, lat: p.lat, lng: p.lng, km: round(p.km), source: "osm" };
       })
       .sort((a, b) => a.km - b.km);
-    if (kind === "airport") {
-      const big = list.filter((a) => /aeroporto|airport|internacional|international/i.test(a.name) && !/aer[óo]dromo|airstrip|heli/i.test(a.name));
-      list = big.length ? big : list;
-    }
     const uniq: Nearby[] = [];
     for (const n of list) {
       if (uniq.some((u) => u.name === n.name && n.name !== NEARBY_LABEL[kind])) continue;
