@@ -697,11 +697,19 @@ input[type="date"]::-webkit-date-and-time-value {
   gap: 12px;
 }
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   font-family: var(--display);
   font-size: 20px;
   font-weight: 600;
   color: var(--primary);
   letter-spacing: -0.01em;
+}
+.brand-logo {
+  width: 32px;
+  height: 32px;
+  flex: none;
 }
 .brand b {
   color: var(--accent);

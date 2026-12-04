@@ -40,7 +40,10 @@ export function Home() {
         </svg>
         <div className="hero-copy">
           <span className="brand">
-            Uni<b>Trip</b>
+            <img className="brand-logo" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={32} height={32} />
+            <span>
+              Uni<b>Trip</b>
+            </span>
           </span>
           <h1>Decidam juntos onde ficar.</h1>
           <p>Cole os links dos hotéis, o UniTrip pesquisa fotos, localização e distâncias, e a família vota no favorito.</p>
