@@ -15,6 +15,7 @@ import {
   Map as MapIcon,
   MapPin,
   Pencil,
+  Plane,
   Plus,
   Settings,
   Share2,
@@ -44,6 +45,7 @@ import {
   inBallot,
   isBeachTrip,
   joinNames,
+  airport,
   nearestBeach,
   plural,
   shortPrice,
@@ -57,7 +59,7 @@ import type { Hotel, TripBundle } from "../lib/types";
 import type { TripState } from "../lib/useTrip";
 
 type Tab = "hoteis" | "mapa" | "resultado";
-type Sort = "ordem" | "diaria" | "pensao" | "votos" | "nota" | "praia";
+type Sort = "ordem" | "diaria" | "pensao" | "votos" | "nota" | "praia" | "aeroporto";
 
 const SORTS: { key: Sort; label: string; Icon: LucideIcon }[] = [
   { key: "ordem", label: "Todos", Icon: LayoutGrid },
@@ -66,7 +68,14 @@ const SORTS: { key: Sort; label: string; Icon: LucideIcon }[] = [
   { key: "votos", label: "Mais votados", Icon: Heart },
   { key: "nota", label: "Melhor nota", Icon: Star },
   { key: "praia", label: "Perto da praia", Icon: Umbrella },
+  { key: "aeroporto", label: "Perto do aeroporto", Icon: Plane },
 ];
+
+/** Minutos de carro até o aeroporto; sem a rota, estima 1 min por km. Sem aeroporto, vai para o fim. */
+function airportMinutes(h: Hotel): number {
+  const a = airport(h);
+  return a ? (a.driveMin ?? a.km) : Infinity;
+}
 
 export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
   const { bundle, token } = state;
@@ -112,6 +121,7 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
     if (sort === "nota") out.sort((a, b) => (computeScore(b.data).total ?? -1) - (computeScore(a.data).total ?? -1));
     if (sort === "votos") out.sort((a, b) => voteCount(b.id) - voteCount(a.id));
     if (sort === "praia") out.sort((a, b) => (nearestBeach(a)?.km ?? Infinity) - (nearestBeach(b)?.km ?? Infinity));
+    if (sort === "aeroporto") out.sort((a, b) => airportMinutes(a) - airportMinutes(b));
     if (sort === "diaria" || sort === "pensao") {
       const key = (h: Hotel) => nightlySortKey(h, trip, sort === "pensao");
       out.sort((a, b) => {
@@ -215,7 +225,7 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
       <TripHeader bundle={view} onShare={() => setShareOpen(true)}>
         {tab === "hoteis" && hotels.length > 1 && (
           <nav className="cat-tabs" aria-label="Ordenar hotéis">
-            {SORTS.filter((s) => s.key !== "praia" || isBeachTrip(hotels)).map(({ key, label, Icon }) => (
+            {SORTS.filter((s) => (s.key !== "praia" || isBeachTrip(hotels)) && (s.key !== "aeroporto" || hotels.some(airport))).map(({ key, label, Icon }) => (
               <button key={key} className={sort === key ? "on" : ""} aria-pressed={sort === key} onClick={() => setSort(key)}>
                 <Icon size={24} strokeWidth={1.5} aria-hidden />
                 {label}
