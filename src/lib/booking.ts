@@ -184,7 +184,8 @@ export function priceLabel(h: Hotel, trip: Trip): { main: string; sub: string | 
   if (st !== "none" && q) {
     const other = st === "other-dates" ? `cotado para ${fmtDateRange(q.checkIn, q.checkOut)}` : null;
     if (q.roomNight != null) {
-      return { main: `${fmtBRL(q.roomNight)}/diária`, sub: other ?? ([roomBasis(q), q.includes].filter(Boolean).join(" · ") || null), kind: "quote" };
+      // O que a diária inclui (refeições) fica em boardLabel, numa linha própria.
+      return { main: `${fmtBRL(q.roomNight)}/diária`, sub: other ?? roomBasis(q), kind: "quote" };
     }
     // Cotação antiga, sem a diária do quarto: mostra o valor do grupo, avisando.
     const n = nights(q.checkIn ?? trip.start_date, q.checkOut ?? trip.end_date);
@@ -195,6 +196,60 @@ export function priceLabel(h: Hotel, trip: Trip): { main: string; sub: string | 
     return { main: h.data.priceRange.replace(/\/\s*noite/gi, "/diária"), sub: "estimativa sem data", kind: "estimate" };
   }
   return { main: "Sem cotação", sub: null, kind: "none" };
+}
+
+export type MealPlan = "all" | "full" | "half" | "breakfast" | "none";
+
+/** Regime de refeições de um texto livre ("Pensão completa", "Café da manhã", "Café, almoço, chá e jantar"...). */
+export function mealPlan(text: string | null | undefined): MealPlan | null {
+  if (!text) return null;
+  const t = text.toLowerCase();
+  if (/all.?(fun.?)?inclusive|tudo inclu/.test(t)) return "all";
+  if (/pens[aã]o completa|caf[eé], almo[cç]o|almo[cç]o e jantar|jantar de .+ ao almo[cç]o/.test(t)) return "full";
+  if (/meia.?pens/.test(t)) return "half";
+  if (/sem caf[eé]|sem refei|s[oó] (a )?hospedagem/.test(t)) return "none";
+  if (/caf[eé]/.test(t)) return "breakfast";
+  return null;
+}
+
+const PLAN_TEXT: Record<MealPlan, string> = {
+  all: "All inclusive",
+  full: "Pensão completa incluída",
+  half: "Meia pensão incluída",
+  breakfast: "Só café da manhã incluído",
+  none: "Sem refeições incluídas",
+};
+
+/**
+ * O que a diária mostrada inclui e, quando não é pensão completa, quanto sai o mesmo quarto com
+ * pensão completa: assim dá para comparar os hotéis direto na lista.
+ */
+export function boardLabel(h: Hotel): { plan: MealPlan; text: string; fullBoard: string | null } | null {
+  const q = h.data.quote;
+  const plan = mealPlan(q?.includes) ?? mealPlan(h.data.meals);
+  if (!plan) return null;
+  const fb = plan === "full" || plan === "all" ? null : q?.fullBoard;
+  const fullBoard = fb?.roomNight != null ? `com pensão completa: ${fmtBRL(fb.roomNight)}/diária` : fb?.note ? fb.note : null;
+  return { plan, text: PLAN_TEXT[plan], fullBoard };
+}
+
+/**
+ * Chave para ordenar pela diária de um quarto: cotações primeiro, depois estimativas da pesquisa
+ * (menor valor da faixa), e por último quem não tem preço ou está sem vaga.
+ * fullBoard: compara a diária com pensão completa (a própria diária, se já inclui; senão a opção
+ * de pensão completa registrada); quem não tem esse valor vem depois, pela diária comum.
+ */
+export function nightlySortKey(h: Hotel, trip: Trip, fullBoard = false): [number, number] {
+  const q = h.data.quote;
+  const st = quoteState(q, trip);
+  const est = st === "none" ? h.data.priceRange?.match(/\d{1,3}(?:\.\d{3})+|\d+/) : null;
+  const base: [number, number] =
+    st !== "none" && q?.roomNight != null ? [0, q.roomNight] : est ? [1, Number(est[0].replace(/\./g, ""))] : [2, 0];
+  if (!fullBoard) return base;
+  const plan = mealPlan(q?.includes) ?? mealPlan(h.data.meals);
+  if (plan === "full" || plan === "all") return base;
+  if (q?.fullBoard?.roomNight != null) return [0, q.fullBoard.roomNight];
+  return [base[0] + 3, base[1]];
 }
 
 /** "Tem vaga para os 9 quartos" e o tom (ok, bad, warn) da verificação de vaga para o grupo todo. */

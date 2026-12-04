@@ -5,12 +5,14 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import {
   availabilityUrl,
+  boardLabel,
   cleanPhone,
   dateBR,
   fmtBRL,
   groupCheckLabel,
   groupLabel,
   hotelWhatsappUrl,
+  mealPlan,
   priceLabel,
   quoteRequestText,
   quoteState,
@@ -52,6 +54,7 @@ export function PriceBox({ hotel, bundle, token, onChanged }: { hotel: Hotel; bu
   const st = quoteState(q, trip);
   const price = priceLabel(hotel, trip);
   const gc = groupCheckLabel(q?.group);
+  const board = boardLabel(hotel);
   const avail = availabilityUrl(hotel.data.booking, trip, rooms);
   const wa = hotel.data.booking?.whatsapp
     ? hotelWhatsappUrl(hotel.data.booking.whatsapp, quoteRequestText({ trip, hotelName: hotel.name, rooms, meals: hotel.data.meals }))
@@ -67,6 +70,13 @@ export function PriceBox({ hotel, bundle, token, onChanged }: { hotel: Hotel; bu
           <strong>{price.main}</strong>
           {price.sub && <span>{price.sub}</span>}
         </div>
+        {board && (
+          <p className={`quote-board quote-board-${board.plan}`}>
+            {board.text}
+            {board.fullBoard && <strong>{board.fullBoard}</strong>}
+            {board.fullBoard && q?.fullBoard?.roomNight != null && q.fullBoard.note && <span>{q.fullBoard.note}</span>}
+          </p>
+        )}
         {gc && (
           <p className={`quote-group quote-group-${gc.tone}`}>
             {gc.text}
@@ -82,6 +92,7 @@ export function PriceBox({ hotel, bundle, token, onChanged }: { hotel: Hotel; bu
                 {nights(q.checkIn, q.checkOut) ? ` (${plural(nights(q.checkIn, q.checkOut)!, "noite", "noites")})` : ""}
               </li>
             )}
+            {q.includes && <li>Inclui: {q.includes}</li>}
             {q.available === true && <li className="quote-ok">O hotel confirmou vaga</li>}
             {q.available === false && <li className="quote-bad">O hotel disse que não tem vaga</li>}
             {q.note && <li>{q.note}</li>}
@@ -150,6 +161,7 @@ type Draft = {
   basis: string;
   total: string;
   includes: string;
+  fullBoard: string;
   checkIn: string;
   checkOut: string;
   available: "" | "yes" | "no";
@@ -168,6 +180,7 @@ function toDraft(hotel: Hotel, bundle: TripBundle): Draft {
     basis: (q?.basis ?? "").replace(/^quarto( para)?\s*/i, ""),
     total: moneyText(q?.total),
     includes: q?.includes ?? hotel.data.meals ?? "",
+    fullBoard: moneyText(q?.fullBoard?.roomNight),
     checkIn: q?.checkIn ?? bundle.trip.start_date ?? "",
     checkOut: q?.checkOut ?? bundle.trip.end_date ?? "",
     available: q?.available === true ? "yes" : q?.available === false ? "no" : "",
@@ -213,6 +226,10 @@ function QuoteSheet({
   const n = nights(d.checkIn || null, d.checkOut || null);
   const total = parseBRL(d.total);
   const roomNight = parseBRL(d.roomNight);
+  const fullBoard = parseBRL(d.fullBoard);
+  const plan = mealPlan(d.includes);
+  // Só pede o preço com pensão completa quando a diária não a inclui.
+  const askFullBoard = plan !== "full" && plan !== "all";
 
   const readWithAi = async () => {
     if (reply.trim().length < 10) return toast("Cole a resposta do hotel primeiro", "error");
@@ -242,12 +259,14 @@ function QuoteSheet({
     e.preventDefault();
     if (d.roomNight && roomNight == null) return toast("Diária inválida", "error");
     if (d.total && total == null) return toast("Total do grupo inválido", "error");
+    if (askFullBoard && d.fullBoard && fullBoard == null) return toast("Diária com pensão completa inválida", "error");
     if (roomNight == null && d.available !== "no") return toast("Informe a diária de um quarto (ou marque que não tem vaga)", "error");
     if ((d.checkIn || d.checkOut) && !n) return toast("A saída precisa ser depois da entrada", "error");
     const phone = d.whatsapp.trim() ? cleanPhone(d.whatsapp) : null;
     if (d.whatsapp.trim() && !phone) return toast("WhatsApp inválido: use DDD e número", "error");
     const url = d.bookingUrl.trim() ? safeHref(d.bookingUrl.trim()) ?? null : null;
     if (d.bookingUrl.trim() && !url) return toast("O link de reservas precisa começar com https://", "error");
+    const prevFullBoard = hotel.data.quote?.fullBoard ?? null;
 
     const quote: Quote = {
       roomNight,
@@ -263,6 +282,14 @@ function QuoteSheet({
       basis: d.basis.trim().replace(/^quarto( para)?\s*/i, "").slice(0, 80) || null,
       // A verificação de vaga para o grupo todo não está no formulário: fica como estava.
       group: hotel.data.quote?.group ?? null,
+      fullBoard: !askFullBoard
+        ? null
+        : fullBoard != null
+          ? { roomNight: fullBoard, note: prevFullBoard?.note ?? null }
+          : // Campo vazio: some com o preço, mas guarda um aviso sem preço (ex.: "não oferece pensão completa").
+            prevFullBoard?.roomNight == null
+            ? prevFullBoard
+            : null,
     };
     const prev = hotel.data.booking;
     const keepTemplate = prev?.template && prev.url === url;
@@ -336,6 +363,14 @@ function QuoteSheet({
             <option value="All inclusive" />
           </datalist>
         </Field>
+        {askFullBoard && (
+          <Field
+            label="Diária com pensão completa (R$, opcional)"
+            hint="O mesmo quarto com café, almoço e jantar, para comparar com os hotéis que já incluem as refeições."
+          >
+            <input inputMode="decimal" value={d.fullBoard} onChange={(e) => set({ fullBoard: e.target.value })} placeholder="600" />
+          </Field>
+        )}
         <div className="grid-2">
           <Field label="Entrada cotada">
             <input type="date" value={d.checkIn} onChange={(e) => set({ checkIn: e.target.value })} />

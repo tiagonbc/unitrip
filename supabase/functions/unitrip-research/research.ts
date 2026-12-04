@@ -110,7 +110,12 @@ export type Quote = {
   basis?: string | null;
   /** Vaga para o grupo todo nas datas, conferida no site de reservas ou com o hotel. */
   group?: GroupCheck | null;
+  /** Mesmo quarto com pensão completa, quando a diária acima não inclui (ex.: só café da manhã). */
+  fullBoard?: FullBoard | null;
 };
+
+/** Opção de pensão completa. roomNight null: o hotel não oferece ou não informou (veja note). */
+export type FullBoard = { roomNight: number | null; note: string | null };
 
 /** yes: cabem todos os quartos; partial: só parte; no: não cabem; unknown: o site não mostra (perguntar ao hotel). */
 export type GroupCheck = {

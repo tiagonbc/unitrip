@@ -4,6 +4,7 @@ export type {
   Booking,
   BookingEngine,
   CategoryKey,
+  FullBoard,
   GroupCheck,
   HotelData,
   Nearby,

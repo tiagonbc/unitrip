@@ -1,10 +1,10 @@
-import { Crown, Heart, Trophy } from "lucide-react";
+import { Crown, Heart, Trophy, Utensils } from "lucide-react";
 import { airport, beachText, fmtKm, hasOwnPhotos, hotelPhotos, plural } from "../lib/format";
 import { go } from "../lib/router";
 import { computeScore, fmtDec, scoreLabel } from "../lib/score";
 import type { Hotel, Participant, TripBundle } from "../lib/types";
 import { Gallery } from "./Gallery";
-import { groupCheckLabel, priceLabel } from "../lib/booking";
+import { boardLabel, groupCheckLabel, priceLabel } from "../lib/booking";
 import { AvatarStack, ScoreStar } from "./ui";
 
 /** Cartão editorial: foto 4:3, coração para votar e três linhas de texto direto no fundo. */
@@ -23,6 +23,7 @@ export function HotelCard({
   const d = hotel.data;
   const price = priceLabel(hotel, bundle.trip);
   const group = groupCheckLabel(d.quote?.group);
+  const board = boardLabel(hotel);
   const score = computeScore(d);
   const hotelVotes = bundle.votes.filter((v) => v.hotel_id === hotel.id);
   // Voto secreto: só o organizador recebe quem votou; os outros veem só a contagem.
@@ -43,7 +44,8 @@ export function HotelCard({
     beachText(hotel),
     d.rating ? `hóspedes ${fmtDec(d.rating.value)}/${d.rating.scale}` : null,
     air ? `aeroporto ${air.driveMin ? `${air.driveMin} min` : fmtKm(air.km)}` : null,
-    d.meals,
+    // As refeições vão na linha do preço (board); aqui só se o texto não disser o regime.
+    board ? null : d.meals,
   ].filter(Boolean) as string[];
 
   const badge = winner
@@ -122,6 +124,20 @@ export function HotelCard({
             )}
           </span>
         </div>
+        {board && (
+          <p className={`hc-board hc-board-${board.plan}`}>
+            <Utensils size={14} aria-hidden />
+            <span>
+              {board.text}
+              {board.fullBoard && (
+                <>
+                  {" · "}
+                  <strong>{board.fullBoard}</strong>
+                </>
+              )}
+            </span>
+          </p>
+        )}
       </div>
     </article>
   );

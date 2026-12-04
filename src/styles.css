@@ -1223,6 +1223,31 @@ input[type="date"]::-webkit-date-and-time-value {
 .hc-voters .avatar {
   box-shadow: 0 0 0 2px var(--bg);
 }
+/* O que a diária inclui (refeições) e, se for só café, o preço com pensão completa. */
+.hc-board {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink-2);
+}
+.hc-board svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--ink-3);
+}
+.hc-board strong {
+  font-weight: 650;
+  color: var(--ink);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.hc-board-full svg,
+.hc-board-all svg {
+  color: var(--ok);
+}
 /* No escuro, foto e texto direto no fundo se misturam com o hotel seguinte:
    cada hotel ganha um cartão próprio, com borda fina. */
 @media (prefers-color-scheme: dark) {
@@ -3205,6 +3230,31 @@ input[type="date"]::-webkit-date-and-time-value {
 .quote-main span {
   color: var(--ink-3);
   font-size: 14px;
+}
+.quote-board {
+  margin: 0;
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.quote-board-full,
+.quote-board-all {
+  color: var(--ok);
+}
+.quote-board strong {
+  font-weight: 650;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.quote-board strong::first-letter {
+  text-transform: uppercase;
+}
+.quote-board span {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--ink-3);
 }
 .quote-facts {
   margin: 0;

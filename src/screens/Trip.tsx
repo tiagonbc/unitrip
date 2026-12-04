@@ -19,6 +19,8 @@ import {
   Star,
   Trophy,
   Umbrella,
+  Utensils,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
@@ -28,7 +30,7 @@ import { Avatar, AvatarStack, Empty, SafeImg, ScoreStar, Spinner, useToast } fro
 import { OrganizerPanel } from "../components/OrganizerPanel";
 import { GuestsSheet, JoinSheet, ShareSheet, VoteSheet } from "../components/Voting";
 import { api } from "../lib/api";
-import { fmtBRL, priceLabel } from "../lib/booking";
+import { fmtBRL, nightlySortKey, priceLabel } from "../lib/booking";
 import { beachText, coverOf, fmtDateRange, fmtKm, joinNames, nearestBeach, plural, shortPrice } from "../lib/format";
 import { go } from "../lib/router";
 import { organizerMailto, partyLabel } from "../lib/invite";
@@ -38,10 +40,12 @@ import type { Hotel, TripBundle } from "../lib/types";
 import type { TripState } from "../lib/useTrip";
 
 type Tab = "hoteis" | "mapa" | "resultado";
-type Sort = "ordem" | "votos" | "nota" | "praia";
+type Sort = "ordem" | "diaria" | "pensao" | "votos" | "nota" | "praia";
 
 const SORTS: { key: Sort; label: string; Icon: LucideIcon }[] = [
   { key: "ordem", label: "Todos", Icon: LayoutGrid },
+  { key: "diaria", label: "Menor diária", Icon: Wallet },
+  { key: "pensao", label: "Diária c/ pensão", Icon: Utensils },
   { key: "votos", label: "Mais votados", Icon: Heart },
   { key: "nota", label: "Melhor nota", Icon: Star },
   { key: "praia", label: "Perto da praia", Icon: Umbrella },
@@ -81,6 +85,14 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
   if (sort === "nota") sorted.sort((a, b) => (computeScore(b.data).total ?? -1) - (computeScore(a.data).total ?? -1));
   if (sort === "votos") sorted.sort((a, b) => voteCount(b.id) - voteCount(a.id));
   if (sort === "praia") sorted.sort((a, b) => (nearestBeach(a)?.km ?? Infinity) - (nearestBeach(b)?.km ?? Infinity));
+  if (sort === "diaria" || sort === "pensao") {
+    const key = (h: Hotel) => nightlySortKey(h, trip, sort === "pensao");
+    sorted.sort((a, b) => {
+      const [ta, va] = key(a);
+      const [tb, vb] = key(b);
+      return ta - tb || va - vb;
+    });
+  }
 
   // Quem já votou vem em `voted` (o voto é secreto: participant_id só chega para o organizador).
   const voters = participants.filter((p) => p.voted || votes.some((v) => v.participant_id === p.id));
