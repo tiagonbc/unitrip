@@ -3357,3 +3357,283 @@ input[type="date"]::-webkit-date-and-time-value {
 .quote-group { margin: 10px 0 0; font-size: 14px; font-weight: 600; display: grid; gap: 2px }
 .quote-group span { font-weight: 400; color: var(--ink-2) }
 .quote-group small { font-weight: 400; font-size: 12px; color: var(--ink-3) }
+
+/* ---------- Prazo e hotéis da votação ---------- */
+
+/* Aviso do prazo no topo da votação */
+.deadline {
+  margin: 16px 20px 0;
+  padding: 14px 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  border-radius: var(--radius-md);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.deadline > svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.deadline div {
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.deadline strong {
+  font-weight: 600;
+}
+.deadline span {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.deadline.is-soon {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.deadline.is-passed {
+  background: var(--surface-2);
+  color: var(--ink-3);
+}
+
+/* Botão do organizador na lista: "Montar a votação" */
+.ballot-entry {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  text-align: left;
+}
+.ballot-entry > svg:first-child {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.ballot-entry > svg:last-child {
+  color: var(--ink-3);
+  flex-shrink: 0;
+}
+.ballot-entry span {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.ballot-entry strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.ballot-entry small {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+/* Painel "Montar a votação" */
+.ballot-sec {
+  display: grid;
+  gap: 8px;
+}
+.ballot-sec + .ballot-sec {
+  margin-top: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.ballot-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ballot-sub svg {
+  color: var(--primary);
+}
+.ballot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ballot-deadline {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.ballot-deadline .input-icon {
+  flex: 1;
+}
+.ballot-deadline .text-btn {
+  flex-shrink: 0;
+  font-size: 14px;
+}
+.field-hint.is-bad {
+  color: var(--danger);
+}
+.ballot-quick {
+  display: flex;
+  gap: 18px;
+}
+.ballot-quick .text-btn {
+  font-size: 14px;
+}
+.ballot-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.ballot-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.ballot-row.on {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.ballot-row input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+}
+.ballot-thumb {
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--ink-3);
+}
+.ballot-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ballot-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.ballot-main strong {
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.ballot-main small {
+  font-size: 12.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.ballot-main .ballot-group {
+  font-weight: 600;
+}
+.ballot-group.is-ok {
+  color: var(--ok);
+}
+.ballot-group.is-bad,
+.ballot-group.is-warn {
+  color: var(--accent-ink);
+}
+.ballot-votes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.ballot-votes svg {
+  color: var(--primary);
+}
+.sheet-foot {
+  position: sticky;
+  bottom: calc(-20px - env(safe-area-inset-bottom));
+  margin: 4px -20px calc(-20px - env(safe-area-inset-bottom));
+  padding: 12px 20px calc(16px + env(safe-area-inset-bottom));
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 8px;
+}
+.ballot-warn {
+  font-size: 13px;
+  color: var(--accent-ink);
+}
+
+/* Lista do organizador: hotéis fora da votação */
+.ballot-out {
+  margin-top: 36px;
+}
+.ballot-out .section-title {
+  margin-bottom: 4px;
+}
+.ballot-out .section-title svg {
+  color: var(--ink-3);
+}
+.ballot-out .ballot-list {
+  margin-top: 12px;
+}
+.ballot-row.is-out {
+  cursor: default;
+  padding-right: 10px;
+}
+.ballot-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  color: var(--ink);
+}
+.ballot-row.is-out .ballot-thumb {
+  opacity: 0.6;
+}
+.ballot-row.is-out .btn {
+  flex-shrink: 0;
+}
+
+/* Detalhe do hotel: aviso de que está fora da votação */
+.ballot-flag {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--ink-3);
+}
+.ballot-flag > svg {
+  flex-shrink: 0;
+}
+.ballot-flag div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+.ballot-flag strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+.ballot-flag .btn {
+  flex-shrink: 0;
+}

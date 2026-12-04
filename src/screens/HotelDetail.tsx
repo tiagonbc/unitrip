@@ -10,6 +10,7 @@ import {
   Coffee,
   Dumbbell,
   ExternalLink,
+  EyeOff,
   Flower2,
   Heart,
   Hospital,
@@ -18,6 +19,7 @@ import {
   Pencil,
   Pill,
   Plane,
+  Plus,
   RefreshCw,
   Share2,
   ShoppingCart,
@@ -38,9 +40,23 @@ import { type MapMarker, MapView } from "../components/MapView";
 import { Avatar, Spinner, TopBar, useToast } from "../components/ui";
 import { PriceBox } from "../components/Quote";
 import { GuestsSheet, JoinSheet, VoteSheet } from "../components/Voting";
+import { setHotelInBallot } from "../components/Ballot";
 import { priceLabel } from "../lib/booking";
 import { api } from "../lib/api";
-import { airport, fmtDateRange, fmtDistance, fmtKm, hotelPhotos, nearestBeach, plural, safeHref, shareUrl } from "../lib/format";
+import {
+  airport,
+  deadlineInfo,
+  fmtDateRange,
+  fmtDistance,
+  fmtKm,
+  hotelPhotos,
+  inBallot,
+  nearestBeach,
+  plural,
+  safeHref,
+  shareUrl,
+  votingOpen,
+} from "../lib/format";
 import { back, go } from "../lib/router";
 import { computeScore, fmtDec, scoreLabel } from "../lib/score";
 import type { Hotel, Nearby, Photo } from "../lib/types";
@@ -123,7 +139,10 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
   const mine = myVote?.hotel_id === hotel.id;
   const hotelVotes = bundle.votes.filter((v) => v.hotel_id === hotel.id);
   const isAdmin = !!me?.is_admin;
-  const open = trip.status === "open";
+  const inVote = inBallot(hotel);
+  /** Dá para votar neste hotel agora: votação aberta, dentro do prazo e hotel na votação. */
+  const open = votingOpen(trip) && inVote;
+  const deadline = deadlineInfo(trip);
   const briefParas = (d.briefing ?? "").split(/\n\s*\n/).filter(Boolean);
   const lead = d.summary ?? briefParas[0] ?? null;
   const moreParas = d.summary ? briefParas : briefParas.slice(1);
@@ -189,12 +208,32 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
     }
   };
 
+  /** Organizador: põe o hotel na votação ou tira (fica guardado, só ele vê). */
+  const toggleBallot = async (on: boolean) => {
+    if (!state.token) return;
+    setBusy("ballot");
+    try {
+      const removed = await setHotelInBallot(bundle, state.token, hotel, on);
+      if (removed === null) return;
+      toast(on ? "Hotel colocado na votação" : `Hotel fora da votação${removed ? ` · ${plural(removed, "voto apagado", "votos apagados")}` : ""}`);
+      await state.changed();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const remove = async () => {
-    if (!state.token || !window.confirm(`Remover "${hotel.name}" da votação? Os votos nele serão apagados.`)) return;
+    if (
+      !state.token ||
+      !window.confirm(`Apagar "${hotel.name}" de vez? A pesquisa, as fotos e os votos nele serão perdidos. Para só esconder da família, use "Tirar da votação".`)
+    )
+      return;
     setBusy("del");
     try {
       await api.deleteHotel(state.token, hotel.id);
-      toast("Hotel removido");
+      toast("Hotel apagado");
       await state.changed();
       go(`v/${trip.slug}`, { replace: true });
     } catch (e) {
@@ -233,6 +272,20 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
       </div>
 
       <div className="detail-sheet">
+        {isAdmin && !inVote && (
+          <div className="ballot-flag">
+            <EyeOff size={18} aria-hidden />
+            <div>
+              <strong>Fora da votação</strong>
+              <span>Só você vê este hotel. A família não vê nem vota nele.</span>
+            </div>
+            {votingOpen(trip) && (
+              <button className="btn btn-primary btn-sm" disabled={busy === "ballot"} onClick={() => toggleBallot(true)}>
+                {busy === "ballot" ? <Spinner size={14} /> : <Plus size={15} />} Colocar
+              </button>
+            )}
+          </div>
+        )}
         <section className="detail-head">
           {overline && <p className="overline">{overline}</p>}
           <h1 className="detail-name">{hotel.name}</h1>
@@ -505,8 +558,13 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
               <button className="btn btn-outline" onClick={() => go(`v/${trip.slug}/editar/${hotel.id}`)}>
                 <Pencil size={16} /> Editar
               </button>
+              {inVote && votingOpen(trip) && (
+                <button className="btn btn-outline" onClick={() => toggleBallot(false)} disabled={busy === "ballot"}>
+                  {busy === "ballot" ? <Spinner /> : <EyeOff size={16} />} Tirar da votação
+                </button>
+              )}
               <button className="btn btn-danger-ghost" onClick={remove} disabled={busy === "del"}>
-                {busy === "del" ? <Spinner /> : <Trash2 size={16} />} Remover
+                {busy === "del" ? <Spinner /> : <Trash2 size={16} />} Apagar
               </button>
             </div>
           )}
@@ -522,9 +580,13 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
                 ? "Você votou neste"
                 : myVote
                   ? "Seu voto está em outro hotel"
-                  : price.kind !== "none"
-                    ? plural(hotelVotes.length, "voto", "votos") + (dates ? ` · ${dates}` : "")
-                    : (dates ?? "Gostou? Vote!")}
+                  : deadline && !deadline.passed
+                    ? deadline.days === 0
+                      ? "Último dia para votar"
+                      : `Vote até ${deadline.day}`
+                    : price.kind !== "none"
+                      ? plural(hotelVotes.length, "voto", "votos") + (dates ? ` · ${dates}` : "")
+                      : (dates ?? "Gostou? Vote!")}
             </small>
           </div>
           <button className={`btn btn-lg ${mine ? "btn-voted" : "btn-primary"}`} onClick={askVote}>
@@ -540,6 +602,10 @@ export function HotelDetail({ state, hotelId }: { state: TripState; hotelId: str
           bundle={bundle}
           token={state.token}
           onClose={() => setVoteOpen(false)}
+          onCleared={() => {
+            setVoteOpen(false);
+            void state.changed();
+          }}
           onDone={() => {
             setVoteOpen(false);
             void state.changed();

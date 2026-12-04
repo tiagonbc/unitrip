@@ -1,4 +1,4 @@
-import type { Hotel, Nearby, Photo } from "./types";
+import type { Hotel, Nearby, Photo, Trip, TripBundle } from "./types";
 
 export function fmtKm(km: number): string {
   if (km < 0) return "";
@@ -43,6 +43,32 @@ export function fmtDateRange(start: string | null, end: string | null): string |
   return `${a.getDate()} ${MONTHS[a.getMonth()]} ${a.getFullYear()} – ${b.getDate()} ${MONTHS[b.getMonth()]} ${b.getFullYear()}`;
 }
 
+/** "sexta-feira, 12/12" */
+export function fmtDay(s: string): string {
+  return parseDate(s).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" });
+}
+
+/** Hoje (AAAA-MM-DD) no horário do aparelho. */
+export function todayISO(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Dá para votar, trocar ou tirar o voto agora? O banco decide; sem a resposta dele, vale o status. */
+export function votingOpen(trip: Trip): boolean {
+  return trip.voting_open ?? trip.status === "open";
+}
+
+/** Prazo da votação: dias que faltam (0 = hoje é o último dia; negativo = já passou). */
+export function deadlineInfo(trip: Trip): { date: string; day: string; short: string; days: number; passed: boolean } | null {
+  if (!trip.vote_deadline) return null;
+  const today = trip.today ?? todayISO();
+  const d = parseDate(trip.vote_deadline);
+  const days = Math.round((d.getTime() - parseDate(today).getTime()) / 86400000);
+  const short = d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  return { date: trip.vote_deadline, day: fmtDay(trip.vote_deadline), short, days, passed: days < 0 };
+}
+
 export function nights(start: string | null, end: string | null): number | null {
   if (!start || !end) return null;
   const n = Math.round((parseDate(end).getTime() - parseDate(start).getTime()) / 86400000);
@@ -77,6 +103,16 @@ export function hasOwnPhotos(h: Hotel): boolean {
 }
 
 /** Capa da votação: a primeira foto própria de algum hotel; fotos da região só se nenhum tiver. */
+/** Está na votação? Hotel sem o campo (resposta antiga) conta como dentro. */
+export function inBallot(h: Hotel): boolean {
+  return h.in_ballot !== false;
+}
+
+/** A votação como a família vê: só os hotéis escolhidos pelo organizador. */
+export function ballotView(b: TripBundle): TripBundle {
+  return b.hotels.every(inBallot) ? b : { ...b, hotels: b.hotels.filter(inBallot) };
+}
+
 export function tripCover(hotels: Hotel[]): string | null {
   return hotels.find(hasOwnPhotos)?.data.photos[0]?.url ?? hotels.map(coverOf).find(Boolean) ?? null;
 }

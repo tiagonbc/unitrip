@@ -1,7 +1,7 @@
-import { BedDouble, Check, Copy, Heart, Mail, MessageCircle, Plus, Share2, Trash2, X } from "lucide-react";
+import { BedDouble, Check, Copy, Heart, HeartOff, Mail, MessageCircle, Plus, Share2, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, EmailNotConfigured, isOrganizerEmail } from "../lib/api";
-import { coverOf, plural, shareUrl } from "../lib/format";
+import { coverOf, deadlineInfo, plural, shareUrl } from "../lib/format";
 import { defaultInviteMessage, mailtoUrl, parseEmails, plainText, whatsappUrl } from "../lib/invite";
 import { lastIdentity, saveIdentity } from "../lib/store";
 import type { Hotel, Room, TripBundle } from "../lib/types";
@@ -297,17 +297,20 @@ export function VoteSheet({
   token,
   onClose,
   onDone,
+  onCleared,
 }: {
   hotel: Hotel | null;
   bundle: TripBundle;
   token: string;
   onClose: () => void;
   onDone: () => void;
+  /** Depois de tirar o voto. */
+  onCleared?: () => void;
 }) {
   const toast = useToast();
   const myVote = bundle.me ? bundle.votes.find((v) => v.participant_id === bundle.me!.id) : undefined;
   const [comment, setComment] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"vote" | "clear" | null>(null);
 
   useEffect(() => {
     setComment(myVote && hotel && myVote.hotel_id === hotel.id ? (myVote.comment ?? "") : "");
@@ -315,30 +318,47 @@ export function VoteSheet({
 
   if (!hotel) return null;
   const previous = myVote && myVote.hotel_id !== hotel.id ? bundle.hotels.find((h) => h.id === myVote.hotel_id) : null;
+  const mine = myVote?.hotel_id === hotel.id;
   const cover = coverOf(hotel);
+  const deadline = deadlineInfo(bundle.trip);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setBusy(true);
+    setBusy("vote");
     try {
       await api.vote(token, hotel.id, comment.trim() || null);
-      toast(`Voto registrado: ${hotel.name}`);
+      toast(mine ? "Comentário salvo" : `Voto registrado: ${hotel.name}`);
       onDone();
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");
     } finally {
-      setBusy(false);
+      setBusy(null);
+    }
+  };
+
+  /** Mudou de ideia: tira o voto e pode votar de novo até o prazo. */
+  const clear = async () => {
+    setBusy("clear");
+    try {
+      await api.clearVote(token);
+      toast(deadline && !deadline.passed ? `Voto retirado. Dá para votar de novo até ${deadline.day}.` : "Voto retirado. Dá para votar de novo quando quiser.");
+      (onCleared ?? onClose)();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    } finally {
+      setBusy(null);
     }
   };
 
   return (
-    <Sheet open onClose={onClose} title="Confirmar voto">
+    <Sheet open onClose={onClose} title={mine ? "Seu voto" : "Confirmar voto"}>
       <form className="form compact" onSubmit={submit}>
         <div className="vote-target">
           {cover ? <SafeImg src={cover} alt="" className="vote-thumb" /> : <span className="vote-thumb">🏨</span>}
           <div>
             <strong>{hotel.name}</strong>
             {previous && <small>Seu voto atual é em {previous.name}. Ele será trocado.</small>}
+            {mine && <small>Você votou neste hotel. Mudou de ideia? Tire o voto ou vote em outro.</small>}
           </div>
         </div>
         <Field label="Por que esse? (opcional)">
@@ -350,9 +370,14 @@ export function VoteSheet({
             placeholder="Ex.: tem lagoa e pensão completa"
           />
         </Field>
-        <button className="btn btn-coral btn-lg btn-block" disabled={busy}>
-          {busy ? <Spinner /> : <Heart size={18} fill="currentColor" />} Votar neste hotel
+        <button className="btn btn-coral btn-lg btn-block" disabled={!!busy}>
+          {busy === "vote" ? <Spinner /> : <Heart size={18} fill="currentColor" />} {mine ? "Salvar comentário" : "Votar neste hotel"}
         </button>
+        {mine && (
+          <button type="button" className="btn btn-danger-ghost btn-block" disabled={!!busy} onClick={clear}>
+            {busy === "clear" ? <Spinner /> : <HeartOff size={18} />} Tirar meu voto
+          </button>
+        )}
       </form>
     </Sheet>
   );

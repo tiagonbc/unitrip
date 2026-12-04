@@ -2,10 +2,12 @@ import {
   BedDouble,
   Building2,
   CalendarDays,
+  ChevronRight,
   Crown,
   Heart,
   LayoutGrid,
   List,
+  ListChecks,
   Lock,
   LockOpen,
   Luggage,
@@ -23,7 +25,8 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import { BallotSheet, DeadlineBanner, OutOfBallot } from "../components/Ballot";
 import { HotelCard } from "../components/HotelCard";
 import { type MapMarker, MapView } from "../components/MapView";
 import { Avatar, AvatarStack, Empty, SafeImg, ScoreStar, Spinner, useToast } from "../components/ui";
@@ -31,7 +34,20 @@ import { OrganizerPanel } from "../components/OrganizerPanel";
 import { GuestsSheet, JoinSheet, ShareSheet, VoteSheet } from "../components/Voting";
 import { api } from "../lib/api";
 import { fmtBRL, nightlySortKey, priceLabel } from "../lib/booking";
-import { beachText, coverOf, fmtDateRange, fmtKm, joinNames, nearestBeach, plural, shortPrice } from "../lib/format";
+import {
+  ballotView,
+  beachText,
+  coverOf,
+  deadlineInfo,
+  fmtDateRange,
+  fmtKm,
+  inBallot,
+  joinNames,
+  nearestBeach,
+  plural,
+  shortPrice,
+  votingOpen,
+} from "../lib/format";
 import { go } from "../lib/router";
 import { organizerMailto, partyLabel } from "../lib/invite";
 import { adminLinkPending, setAdminLinkPending } from "../lib/store";
@@ -61,12 +77,21 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
   const [voteFor, setVoteFor] = useState<Hotel | null>(null);
   const [pendingVote, setPendingVote] = useState<Hotel | null>(null);
   const [sort, setSort] = useState<Sort>("ordem");
+  const [ballotOpen, setBallotOpen] = useState(false);
+  const closeBallot = useCallback(() => setBallotOpen(false), []);
 
   if (!bundle) return null;
-  const { trip, hotels, participants, votes, me } = bundle;
+  // A família só recebe os hotéis da votação; o organizador recebe todos e vê os de fora à parte.
+  const view = ballotView(bundle);
+  const { trip, participants, votes, me } = bundle;
+  const hotels = view.hotels;
+  const outside = bundle.hotels.filter((h) => !inBallot(h));
   const slug = trip.slug;
   const isAdmin = !!me?.is_admin;
   const open = trip.status === "open";
+  /** Aberta e dentro do prazo: dá para votar, trocar e tirar o voto. */
+  const canVote = votingOpen(trip);
+  const deadline = deadlineInfo(trip);
   const myVote = me ? votes.find((v) => v.participant_id === me.id) : undefined;
 
   const voteCount = (id: string) => votes.filter((v) => v.hotel_id === id).length;
@@ -81,18 +106,22 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
     } else setVoteFor(h);
   };
 
-  const sorted = [...hotels];
-  if (sort === "nota") sorted.sort((a, b) => (computeScore(b.data).total ?? -1) - (computeScore(a.data).total ?? -1));
-  if (sort === "votos") sorted.sort((a, b) => voteCount(b.id) - voteCount(a.id));
-  if (sort === "praia") sorted.sort((a, b) => (nearestBeach(a)?.km ?? Infinity) - (nearestBeach(b)?.km ?? Infinity));
-  if (sort === "diaria" || sort === "pensao") {
-    const key = (h: Hotel) => nightlySortKey(h, trip, sort === "pensao");
-    sorted.sort((a, b) => {
-      const [ta, va] = key(a);
-      const [tb, vb] = key(b);
-      return ta - tb || va - vb;
-    });
-  }
+  const sortHotels = (list: Hotel[]) => {
+    const out = [...list];
+    if (sort === "nota") out.sort((a, b) => (computeScore(b.data).total ?? -1) - (computeScore(a.data).total ?? -1));
+    if (sort === "votos") out.sort((a, b) => voteCount(b.id) - voteCount(a.id));
+    if (sort === "praia") out.sort((a, b) => (nearestBeach(a)?.km ?? Infinity) - (nearestBeach(b)?.km ?? Infinity));
+    if (sort === "diaria" || sort === "pensao") {
+      const key = (h: Hotel) => nightlySortKey(h, trip, sort === "pensao");
+      out.sort((a, b) => {
+        const [ta, va] = key(a);
+        const [tb, vb] = key(b);
+        return ta - tb || va - vb;
+      });
+    }
+    return out;
+  };
+  const sorted = sortHotels(hotels);
 
   // Quem já votou vem em `voted` (o voto é secreto: participant_id só chega para o organizador).
   const voters = participants.filter((p) => p.voted || votes.some((v) => v.participant_id === p.id));
@@ -121,6 +150,10 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
           bundle={bundle}
           token={token}
           onClose={() => setVoteFor(null)}
+          onCleared={() => {
+            setVoteFor(null);
+            void state.changed();
+          }}
           onDone={() => {
             setVoteFor(null);
             void state.changed();
@@ -129,6 +162,18 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
               setAfterVote(true);
               setPartyOpen(true);
             }
+          }}
+        />
+      )}
+      {isAdmin && token && ballotOpen && (
+        <BallotSheet
+          bundle={bundle}
+          token={token}
+          hotels={sortHotels(bundle.hotels)}
+          onClose={closeBallot}
+          onSaved={() => {
+            setBallotOpen(false);
+            void state.changed();
           }}
         />
       )}
@@ -156,8 +201,8 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
   if (tab === "mapa") {
     return (
       <div className="page page-map">
-        <TripHeader bundle={bundle} onShare={() => setShareOpen(true)} floating />
-        <MapTab bundle={bundle} />
+        <TripHeader bundle={view} onShare={() => setShareOpen(true)} floating />
+        <MapTab bundle={view} />
         <BottomNav slug={slug} tab={tab} votes={votes.length} />
         {sheets}
       </div>
@@ -166,7 +211,7 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
 
   return (
     <div className="page trip">
-      <TripHeader bundle={bundle} onShare={() => setShareOpen(true)}>
+      <TripHeader bundle={view} onShare={() => setShareOpen(true)}>
         {tab === "hoteis" && hotels.length > 1 && (
           <nav className="cat-tabs" aria-label="Ordenar hotéis">
             {SORTS.map(({ key, label, Icon }) => (
@@ -179,7 +224,9 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
         )}
       </TripHeader>
 
-      {!me && open && hotels.length > 0 && (
+      <DeadlineBanner bundle={bundle} />
+
+      {!me && canVote && hotels.length > 0 && (
         <div className="banner">
           <div>
             <strong>Você ainda não está na votação</strong>
@@ -236,7 +283,7 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
 
       {tab === "hoteis" && (
         <section className="section hotels">
-          {hotels.length === 0 ? (
+          {hotels.length === 0 && outside.length === 0 ? (
             <Empty art={<Building2 size={40} strokeWidth={1.25} />} title="Nenhum hotel ainda">
               {isAdmin ? (
                 <>
@@ -253,7 +300,7 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
             <>
               <div className="hotels-intro">
                 <div>
-                  <p className="overline">{open ? "Votação aberta" : "Votação encerrada"}</p>
+                  <p className="overline">{!open ? "Votação encerrada" : canVote ? "Votação aberta" : "Prazo encerrado"}</p>
                   <h1 className="page-title">
                     {plural(hotels.length, "hotel", "hotéis")} {open ? "na disputa" : "na votação"}
                   </h1>
@@ -264,18 +311,37 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
                   </button>
                 )}
               </div>
-              <button className="vote-progress" onClick={() => go(`v/${slug}/resultado`, { replace: true })}>
-                {voters.length > 0 && <AvatarStack people={voters} max={5} size={22} />}
-                <span>
-                  {votes.length} de {participants.length} {votes.length === 1 ? "já votou" : "já votaram"}
-                  {me && !myVote && open ? " · falta você" : ""}
-                </span>
-              </button>
+              {hotels.length > 0 && (
+                <button className="vote-progress" onClick={() => go(`v/${slug}/resultado`, { replace: true })}>
+                  {voters.length > 0 && <AvatarStack people={voters} max={5} size={22} />}
+                  <span>
+                    {votes.length} de {participants.length} {votes.length === 1 ? "já votou" : "já votaram"}
+                    {me && !myVote && canVote ? " · falta você" : ""}
+                  </span>
+                </button>
+              )}
+              {isAdmin && token && open && (
+                <button className="ballot-entry" onClick={() => setBallotOpen(true)}>
+                  <ListChecks size={20} strokeWidth={1.75} aria-hidden />
+                  <span>
+                    <strong>Montar a votação</strong>
+                    <small>
+                      {outside.length ? `${hotels.length} de ${bundle.hotels.length} hotéis` : plural(hotels.length, "hotel", "hotéis")}
+                      {" · "}
+                      {deadline ? (deadline.passed ? `prazo terminou em ${deadline.short}` : `prazo até ${deadline.day}`) : "sem prazo para votar"}
+                    </small>
+                  </span>
+                  <ChevronRight size={18} aria-hidden />
+                </button>
+              )}
               <div className="hotel-list">
                 {sorted.map((h) => (
-                  <HotelCard key={h.id} hotel={h} bundle={bundle} leader={h.id === leaderId} onVote={askVote} />
+                  <HotelCard key={h.id} hotel={h} bundle={view} leader={h.id === leaderId} onVote={askVote} />
                 ))}
               </div>
+              {isAdmin && outside.length > 0 && (
+                <OutOfBallot bundle={bundle} token={token} hotels={sortHotels(outside)} onChanged={() => void state.changed()} />
+              )}
             </>
           )}
         </section>
@@ -284,6 +350,7 @@ export function TripScreen({ state, tab }: { state: TripState; tab: Tab }) {
       {tab === "resultado" && (
         <ResultsTab
           state={state}
+          bundle={view}
           onJoin={() => setJoinOpen(true)}
           onEditMe={() => setPartyOpen(true)}
           onShare={() => setShareOpen(true)}
@@ -457,21 +524,24 @@ export { haversine };
 
 function ResultsTab({
   state,
+  bundle,
   onJoin,
   onEditMe,
   onShare,
 }: {
   state: TripState;
+  /** Só os hotéis da votação. */
+  bundle: TripBundle;
   onJoin: () => void;
   onEditMe: () => void;
   onShare: () => void;
 }) {
   const toast = useToast();
-  const bundle = state.bundle!;
   const { trip, hotels, participants, votes, me } = bundle;
   const [busy, setBusy] = useState(false);
   const isAdmin = !!me?.is_admin;
   const open = trip.status === "open";
+  const canVote = votingOpen(trip);
 
   const ranking = hotels
     .map((h) => ({ h, votes: votes.filter((v) => v.hotel_id === h.id), score: computeScore(h.data).total }))
@@ -507,9 +577,9 @@ function ResultsTab({
   const head = (
     <div className="results-head">
       <h1 className="page-title page-title-lg">Resultado</h1>
-      <span className={`status-pill ${open ? "is-open" : ""}`}>
+      <span className={`status-pill ${canVote ? "is-open" : ""}`}>
         <span className="status-dot" aria-hidden />
-        {open ? "Votação aberta" : "Votação encerrada"}
+        {!open ? "Votação encerrada" : canVote ? "Votação aberta" : "Prazo encerrado"}
       </span>
     </div>
   );
@@ -561,12 +631,12 @@ function ResultsTab({
             <span>Faltam {joinNames(pending.map((p) => (p.id === me?.id ? "você" : p.name.split(" ")[0])))}</span>
           </div>
         )}
-        {pending.length > 0 && open && me && (
+        {pending.length > 0 && canVote && me && (
           <button className="text-btn" onClick={onShare}>
             Convidar quem falta
           </button>
         )}
-        {!me && open && (
+        {!me && canVote && (
           <button className="btn btn-primary btn-block" onClick={onJoin}>
             Entrar e votar
           </button>

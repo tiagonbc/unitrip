@@ -25,6 +25,12 @@ App de votação em família para escolher hotel de férias. Leia o [README.md](
 - Sem os segredos, a função responde 503 `{configured:false}`. Nesse caso o app usa `mailto:`; veja `src/lib/invite.ts`.
 - Conteúdo do organizador (título, mensagem, nomes) entra no HTML do e-mail sempre por `esc()`, e no assunto por `oneLine()`.
 
+## Votação
+
+- O organizador escolhe os hotéis da votação (`unitrip_hotels.in_ballot`, `unitrip_set_ballot`) e o prazo (`unitrip_trips.vote_deadline`, último dia, horário de Brasília, `unitrip_set_deadline`). `get_trip` só manda hotéis fora da votação para o organizador; no app, `ballotView()` dá a votação como a família vê.
+- Votar, trocar e tirar o voto (`unitrip_clear_vote`) só valem com `unitrip_voting_open()`: votação aberta e prazo não vencido. Use `votingOpen(trip)` no app, não `trip.status`. Tirar um hotel da votação apaga os votos nele (o app avisa antes).
+- "Apagar" no detalhe do hotel remove de vez; para só esconder da família, é "Tirar da votação".
+
 ## Pesquisa de hotel
 
 - `supabase/functions/unitrip-research/research.ts` é compartilhado: roda na Edge Function (Deno) e no navegador (importado pelo app). Use só `fetch` e APIs padrão; nada de Deno/Node.

@@ -34,6 +34,12 @@ export type Trip = {
   status: "open" | "closed";
   winner_hotel_id: string | null;
   created_at: string;
+  /** Último dia para votar (AAAA-MM-DD, horário de Brasília); null = sem prazo. */
+  vote_deadline?: string | null;
+  /** Dá para votar agora: aberta e dentro do prazo (calculado no banco). */
+  voting_open?: boolean;
+  /** Hoje no horário de Brasília, segundo o banco (AAAA-MM-DD). */
+  today?: string;
 };
 
 export type Hotel = {
@@ -41,6 +47,8 @@ export type Hotel = {
   url: string;
   name: string;
   data: HotelData;
+  /** Está na votação? Os que estão fora só chegam para o organizador. */
+  in_ballot?: boolean;
   created_at: string;
   updated_at: string;
 };

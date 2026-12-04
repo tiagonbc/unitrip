@@ -149,6 +149,13 @@ export const api = {
 
   deleteHotel: (token: string, id: string) => rpc("unitrip_delete_hotel", { p_token: token, p_hotel_id: id }),
 
+  /** O organizador escolhe os hotéis da votação; votos em hotéis que saem são apagados. */
+  setBallot: (token: string, hotelIds: string[]) =>
+    rpc<{ ok: true; removed_votes: number }>("unitrip_set_ballot", { p_token: token, p_hotel_ids: hotelIds }),
+
+  /** Último dia para votar (AAAA-MM-DD) ou null para tirar o prazo. */
+  setDeadline: (token: string, deadline: string | null) => rpc("unitrip_set_deadline", { p_token: token, p_deadline: deadline }),
+
   setStatus: (token: string, status: "open" | "closed", winner: string | null) =>
     rpc("unitrip_set_status", { p_token: token, p_status: status, p_winner: winner }),
 

@@ -1,5 +1,5 @@
 import { Crown, Heart, Trophy, Utensils } from "lucide-react";
-import { airport, beachText, fmtKm, hasOwnPhotos, hotelPhotos, plural } from "../lib/format";
+import { airport, beachText, fmtKm, hasOwnPhotos, hotelPhotos, inBallot, plural, votingOpen } from "../lib/format";
 import { go } from "../lib/router";
 import { computeScore, fmtDec, scoreLabel } from "../lib/score";
 import type { Hotel, Participant, TripBundle } from "../lib/types";
@@ -33,7 +33,8 @@ export function HotelCard({
   const showVoters = !!bundle.me?.is_admin && voters.length > 0;
   const mine = !!bundle.me && bundle.votes.some((v) => v.participant_id === bundle.me!.id && v.hotel_id === hotel.id);
   const winner = bundle.trip.winner_hotel_id === hotel.id;
-  const open = bundle.trip.status === "open";
+  // Coração só enquanto dá para votar (aberta, dentro do prazo) e se o hotel está na votação.
+  const open = votingOpen(bundle.trip) && inBallot(hotel);
   const detail = () => go(`v/${bundle.trip.slug}/h/${hotel.id}`);
   const photos = hotelPhotos(hotel);
   const regionOnly = !hasOwnPhotos(hotel) && photos.length > 0;
